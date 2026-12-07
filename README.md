@@ -14,13 +14,13 @@
   <a href="https://github.com/Arjunsharmahehe/whistle-dictate/blob/main/LICENSE"><img alt="license MIT" src="https://shieldcn.dev/github/license/Arjunsharmahehe/whistle-dictate.svg?variant=secondary" /></a>
 </p>
 
-<p align="center"><em>Press a hotkey, speak, press again. Your words appear at the cursor. Nothing leaves your machine.</em></p>
+<p align="center"><em>Press a hotkey, speak, press again. Your words appear at the cursor. Local-first, with optional Groq cloud accuracy.</em></p>
 
 <p align="center">
   <img src="docs/demo.gif" alt="Demo: hotkey starts the glass recording card, speaking, then transcribed text appears at the cursor" width="720" />
 </p>
 
-**whistle-dictate** is Hex-like local voice dictation for Hyprland, in Python. It uses [Cactus Whistle](https://cactuscompute.com/blog/whistle), a 16.9 MB on-device model (en/de/fr/es/it/nl/pl), with a live glass recording card, a global toggle hotkey, and paste at cursor. Inspired by [anomalyco/hex](https://github.com/anomalyco/hex). Hex only loads GGUF Parakeet/Whisper models via `transcribe.cpp`, while Whistle is a `.cact` for the Cactus engine, so this project exists.
+**whistle-dictate** is Hex-like voice dictation for Hyprland, in Python. By default it uses [Cactus Whistle](https://cactuscompute.com/blog/whistle), a 16.9 MB on-device model (en/de/fr/es/it/nl/pl) — and when online with a `GROQ_API_KEY` set, it uses Groq's hosted Whisper (`whisper-large-v3-turbo`) for higher accuracy, falling back to local on any failure. Live glass recording card, global toggle hotkey, paste at cursor. Inspired by [anomalyco/hex](https://github.com/anomalyco/hex). Hex only loads GGUF Parakeet/Whisper models via `transcribe.cpp`, while Whistle is a `.cact` for the Cactus engine, so this project exists.
 
 ## Contents
 
@@ -122,9 +122,18 @@ While recording, a top center glass card shows a pulsing dot, a live timer, and 
 ```
 
 Get a key at https://console.groq.com/keys, then `export GROQ_API_KEY=gsk_...`
-(or set `groq_api_key` in config). Without a key — or offline — `auto`
-behaves exactly like `whistle`: local-only, nothing leaves the machine.
+(or set `groq_api_key` in config; config wins over env, `chmod 600` the file).
+Without a key — or offline — `auto` behaves exactly like `whistle`:
+local-only, nothing leaves the machine.
 `transcriber = "whistle"` pins local-only even when online.
+
+Verify the cloud path (fallback is silent by design, so check explicitly):
+
+```bash
+whistle-dictate status --json   # groq.configured=true, groq.effective=groq when online
+whistle-dictate warm            # "whistle ready + Groq whisper-large-v3-turbo reachable"
+whistle-dictate transcribe clip.wav --json  # "engine": "groq" on cloud, "fallback": true on local
+```
 
 History lives in `~/.local/share/whistle-dictate/history.jsonl` (private, outside the repo). Ephemeral state in `$XDG_RUNTIME_DIR/whistle-dictate/`. Paste debug log at `~/.local/share/whistle-dictate/paste-debug.log`.
 
@@ -165,6 +174,7 @@ Headless (`overlay = false`) drops the ~65 MB card. For reference, upstream: Whi
 | First run slow | Run `whistle-dictate warm` to download `whistle.cact` once |
 | `already recording` stuck | `whistle-dictate cancel`, then `status` shows `"recording": false` |
 | `status` shows engine `not installed` | `uv sync` |
+| Cloud transcriptions silently local (`"fallback": true`) | `transcribe file.wav --json` shows `fallback_error` (timeout, HTTP error, no key); fix that, then `warm` again |
 
 ## Tests
 
