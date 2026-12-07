@@ -111,13 +111,20 @@ While recording, a top center glass card shows a pulsing dot, a live timer, and 
 # language = "en"   # None = auto-detect (en/de/fr/es/it/nl/pl)
 # keywords = ["Siobhan", "Krzysztof"]  # vocabulary biasing
 # paste_method = "auto"  # auto | hyprland | wtype | clipboard | stdout
-# transcriber = "whistle"
+# transcriber = "auto"  # auto (Groq cloud when online, local fallback) | whistle (local-only) | groq (cloud-only)
+# groq_api_key = "gsk_..."  # or export GROQ_API_KEY — https://console.groq.com/keys
+# groq_model = "whisper-large-v3-turbo"  # or "whisper-large-v3" for best accuracy
 # audio_source = "sounddevice"
 # notifier = "auto"  # auto | noctalia | noop
 # overlay = true     # false = headless, saves ~65 MB
 # mic = null  # sounddevice index or name substring (see `devices`)
 # sensitivity = 1.0  # spectrum gate strictness, 0.3..3.0
 ```
+
+Get a key at https://console.groq.com/keys, then `export GROQ_API_KEY=gsk_...`
+(or set `groq_api_key` in config). Without a key — or offline — `auto`
+behaves exactly like `whistle`: local-only, nothing leaves the machine.
+`transcriber = "whistle"` pins local-only even when online.
 
 History lives in `~/.local/share/whistle-dictate/history.jsonl` (private, outside the repo). Ephemeral state in `$XDG_RUNTIME_DIR/whistle-dictate/`. Paste debug log at `~/.local/share/whistle-dictate/paste-debug.log`.
 
@@ -127,7 +134,7 @@ Same flow on every OS, different backends. Only Hyprland/Linux is fully wired. A
 
 | Surface | Today | Future |
 |---|---|---|
-| Transcription (`transcribers/`) | `whistle` (16.9 MB `.cact`) | whisper, macOS Speech, Windows SAPI |
+| Transcription (`transcribers/`) | `auto` (Groq `whisper-large-v3-turbo` cloud when online + key, else local `whistle` 16.9 MB `.cact`) | macOS Speech, Windows SAPI |
 | Audio (`audio_sources/`) | `sounddevice` | coreaudio, wasapi |
 | Paste (`paste_backends/`) | `hyprland` (wtype, wl-copy+hyprctl) | `pbcopy`+osascript, `clip`+SendKeys |
 | Overlay (`overlays/`) | `gtk` on Linux, `noop` elsewhere | aqua/windows native card |
@@ -162,7 +169,7 @@ Headless (`overlay = false`) drops the ~65 MB card. For reference, upstream: Whi
 ## Tests
 
 ```bash
-uv run python -m unittest discover -s tests -t .   # 52 tests, no mic/model/Hyprland needed
+uv run python -m unittest discover -s tests -t .   # 71 tests, no mic/model/Hyprland/network needed
 ```
 
 Stub engines and mocked subprocess throughout. Live smoke before pushing: `status`, file `transcribe`, `start` then `stop --print`, overlay reaps cleanly.
@@ -174,7 +181,7 @@ Stub engines and mocked subprocess throughout. Live smoke before pushing: `statu
 - [ ] CI hardening (ruff + mypy)
 - [ ] Sway/river smoke reports
 - [ ] macOS / Windows paste + notifier backends
-- [ ] Whisper transcriber behind the same protocol
+- [x] Whisper transcriber behind the same protocol (Groq `whisper-large-v3-turbo` / `whisper-large-v3`, auto fallback to local)
 
 ## Contributing
 
@@ -184,7 +191,12 @@ PRs welcome, especially new backends. See [`CONTRIBUTING.md`](CONTRIBUTING.md) f
 
 <a id="privacy"></a>
 
-All transcription is on device. After the one time `whistle.cact` download, no audio or text leaves your machine.
+Local-first. `transcriber = "whistle"` (and `auto` without a key or offline)
+never sends audio or text anywhere — after the one time `whistle.cact`
+download, everything stays on device. `auto` with a key sends the recorded
+clip to the Groq API for higher-accuracy Whisper transcription when online,
+and falls back to local on any failure; `status --json` shows the effective
+path (`groq.effective`) without ever printing the key.
 
 ## License
 

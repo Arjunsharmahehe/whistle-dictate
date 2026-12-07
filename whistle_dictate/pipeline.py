@@ -66,9 +66,13 @@ def transcribe_samples(samples, *, sample_rate: int, cfg: dict, engine) -> dict:
     text = (res.get("text") or "").strip()
     if not text:
         return empty_clip()
+    extra = res.get("extra") or {}
     return {"ok": True, "text": text, "language": res.get("language"),
             "duration_s": round(len(samples) / sample_rate, 2),
-            "ttft_ms": res.get("ttft_ms"), "decode_tps": res.get("decode_tps")}
+            "ttft_ms": res.get("ttft_ms"), "decode_tps": res.get("decode_tps"),
+            "engine": extra.get("engine"),
+            "fallback": extra.get("fallback", False),
+            "fallback_error": extra.get("fallback_error")}
 
 
 def complete(samples, *, sample_rate: int, cfg: dict, engine,
@@ -81,7 +85,9 @@ def complete(samples, *, sample_rate: int, cfg: dict, engine,
     remember({"text": res["text"], "language": res.get("language"),
               "duration_s": res.get("duration_s"),
               "ttft_ms": res.get("ttft_ms"),
-              "decode_tps": res.get("decode_tps")})
+              "decode_tps": res.get("decode_tps"),
+              "engine": res.get("engine")})
     pr = paste(res["text"], _paste_method(cfg))
     return {"ok": True, "text": res["text"], "method": pr.method,
-            "delivered": pr.delivered, "language": res.get("language")}
+            "delivered": pr.delivered, "language": res.get("language"),
+            "engine": res.get("engine"), "fallback": res.get("fallback", False)}

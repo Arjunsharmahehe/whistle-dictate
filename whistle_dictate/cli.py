@@ -122,13 +122,38 @@ def cmd_warm(args) -> int:
     """Pre-download + load the transcriber so the first dictation is instant."""
     ensure_dirs()
     cfg = load_config()
-    from .transcribers import get_transcriber
+    from .transcribers import get_transcriber, create
+    from . import config as _config
+    from . import net as _net
+    name = transcriber_name(cfg)
     try:
-        get_transcriber({**cfg, "transcriber": transcriber_name(cfg)})
+        if name == "auto":
+            # Local first so the offline fallback is hot; cloud needs no
+            # download, just a key + connectivity check.
+            create("whistle")
+            local_msg = "whistle ready (16.9 MB, resident in this process only)"
+            key = _config.groq_api_key(cfg)
+            if not key:
+                print(f"{local_msg} — no Groq key, local-only "
+                      f"(set GROQ_API_KEY for cloud accuracy)", flush=True)
+                return 0
+            online = _net.is_online(
+                timeout=_config.online_check_timeout(cfg))
+            if online:
+                print(f"{local_msg} + Groq {_config.groq_model(cfg)} reachable",
+                      flush=True)
+            else:
+                print(f"{local_msg} — offline, local fallback hot", flush=True)
+            return 0
+        get_transcriber({**cfg, "transcriber": name})
     except Exception as e:
         print(f"warm failed: {e}", file=sys.stderr, flush=True)
         return 1
-    print("whistle ready (16.9 MB, resident in this process only)", flush=True)
+    if name == "groq":
+        from . import config as _c
+        print(f"groq ready ({_c.groq_model(cfg)})", flush=True)
+    else:
+        print("whistle ready (16.9 MB, resident in this process only)", flush=True)
     return 0
 
 
@@ -186,6 +211,7 @@ def cmd_status(args) -> int:
     from . import platform as _platform
     from .transcribers import available as _trans_available
     from .paste_backends import available as _paste_available
+    from . import config as _config
     cfg = load_config()
     pid = session.is_recording()
     try:
@@ -193,6 +219,13 @@ def cmd_status(args) -> int:
         engine = "cactus-compute " + getattr(cactus, "__version__", "?")
     except Exception:
         engine = "not installed"
+    try:
+        from . import net as _net
+        online = _net.is_online(
+            timeout=_config.online_check_timeout(cfg))
+    except Exception:
+        online = False
+    groq_key = _config.groq_api_key(cfg)
     st = {
         "app": "whistle-dictate",
         "recording": pid is not None,
@@ -201,6 +234,16 @@ def cmd_status(args) -> int:
         "model": {"id": "whistle.cact", "size": "16.9 MB",
                    "languages": ["en", "de", "fr", "es", "it", "nl", "pl"]},
         "language": cfg.get("language") or "auto-detect",
+        "network": {"online": online},
+        "groq": {
+            "configured": groq_key is not None,
+            "model": _config.groq_model(cfg),
+            "timeout_s": _config.groq_timeout(cfg),
+            # Effective path for the next dictation: cloud only when both hold.
+            "effective": ("groq" if (online and groq_key
+                                     and transcriber_name(cfg) in ("auto", "groq"))
+                          else "whistle"),
+        },
         "platform": {"os": _platform.os_name(), "desktop": _platform.desktop()},
         "backends": {
             "transcriber": transcriber_name(cfg),

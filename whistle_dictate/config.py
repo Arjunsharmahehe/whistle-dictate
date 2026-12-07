@@ -22,7 +22,7 @@ DEFAULTS = {
     "language": None,          # None = auto-detect; else en/de/fr/es/it/nl/pl
     "keywords": [],            # vocabulary biasing, e.g. ["Siobhan", "Krzysztof"]
     "paste_method": "auto",    # auto | wtype | clipboard | hyprland | stdout
-    "transcriber": "whistle",  # transcription engine; only "whistle" today
+    "transcriber": "auto",     # auto | whistle (local) | groq (cloud Whisper)
     "audio_source": "sounddevice",  # mic backend; only "sounddevice" today
     "notifier": "auto",        # auto | noctalia | noop (short OSD feedback)
     "sample_rate": 16000,
@@ -30,6 +30,11 @@ DEFAULTS = {
     "mic": None,               # None = system default; else sounddevice index or name substring
     "sensitivity": 1.0,        # spectrum gate: >1 opens easier, <1 stricter (0.3..3)
     "overlay": True,           # true = auto card (gtk on Linux); false/"noop" = headless
+    "groq_api_key": None,      # or GROQ_API_KEY env; https://console.groq.com/keys
+    "groq_model": "whisper-large-v3-turbo",  # or "whisper-large-v3" (best accuracy)
+    "groq_base_url": "https://api.groq.com/openai/v1",
+    "groq_timeout": 30.0,      # seconds for the cloud request before local fallback
+    "online_check_timeout": 1.5,  # seconds for the start-press connectivity probe
 }
 
 def load_config() -> dict:
@@ -79,6 +84,34 @@ def _validate(cfg: dict, path) -> None:
             print(f"whistle-dictate: {key} must be a string in {path}; using default",
                   file=sys.stderr, flush=True)
             cfg[key] = DEFAULTS[key]
+    # Groq cloud settings: coerce, never print the key itself.
+    gm = cfg.get("groq_model")
+    if gm is not None and (not isinstance(gm, str) or not gm.strip()):
+        print(f"whistle-dictate: groq_model must be a non-empty string in {path}; using default",
+              file=sys.stderr, flush=True)
+        cfg["groq_model"] = DEFAULTS["groq_model"]
+    gb = cfg.get("groq_base_url")
+    if gb is not None and (not isinstance(gb, str) or not gb.strip()):
+        print(f"whistle-dictate: groq_base_url must be a non-empty string in {path}; using default",
+              file=sys.stderr, flush=True)
+        cfg["groq_base_url"] = DEFAULTS["groq_base_url"]
+    for key in ("groq_timeout", "online_check_timeout"):
+        try:
+            v = float(cfg.get(key, DEFAULTS[key]))
+        except (TypeError, ValueError):
+            print(f"whistle-dictate: bad {key} {cfg.get(key)!r} in {path}; using default",
+                  file=sys.stderr, flush=True)
+            v = float(DEFAULTS[key])
+        lo, hi = (1.0, 300.0) if key == "groq_timeout" else (0.2, 10.0)
+        cfg[key] = max(lo, min(hi, v))
+    gk = cfg.get("groq_api_key")
+    if gk is not None and (not isinstance(gk, str) or not gk.strip()):
+        if isinstance(gk, str):
+            cfg["groq_api_key"] = None
+        else:
+            print(f"whistle-dictate: groq_api_key must be a string in {path}; using env",
+                  file=sys.stderr, flush=True)
+            cfg["groq_api_key"] = None
 
 
 def sample_rate(cfg: dict) -> int:
@@ -92,8 +125,8 @@ def paste_method(cfg: dict) -> str:
 
 
 def transcriber_name(cfg: dict) -> str:
-    """Validated transcriber name (single home for the 'whistle' default)."""
-    return cfg.get("transcriber", "whistle") or "whistle"
+    """Validated transcriber name (single home for the 'auto' default)."""
+    return cfg.get("transcriber", "auto") or "auto"
 
 
 def audio_source_name(cfg: dict) -> str:
@@ -110,6 +143,47 @@ def sensitivity(cfg: dict) -> float:
     """Validated gate sensitivity (already clamped by _validate)."""
     return float(cfg.get("sensitivity", 1.0))
 
+
+def groq_api_key(cfg: dict) -> str | None:
+    """Groq key: config file wins, GROQ_API_KEY env fills in. None = local-only."""
+    v = (cfg or {}).get("groq_api_key")
+    if isinstance(v, str) and v.strip():
+        return v.strip()
+    env = os.environ.get("GROQ_API_KEY", "").strip()
+    return env or None
+
+
+def groq_model(cfg: dict) -> str:
+    """Validated Groq model id (single home for the turbo default)."""
+    m = (cfg or {}).get("groq_model", "whisper-large-v3-turbo")
+    if isinstance(m, str) and m.strip():
+        return m.strip()
+    return "whisper-large-v3-turbo"
+
+
+def groq_base_url(cfg: dict) -> str:
+    """Validated Groq base URL (single home, trailing slash stripped)."""
+    b = (cfg or {}).get("groq_base_url", "https://api.groq.com/openai/v1")
+    if isinstance(b, str) and b.strip():
+        return b.strip().rstrip("/")
+    return "https://api.groq.com/openai/v1"
+
+
+def groq_timeout(cfg: dict) -> float:
+    """Validated Groq request timeout (single home for the 30s default)."""
+    try:
+        return max(1.0, min(300.0, float((cfg or {}).get("groq_timeout", 30.0))))
+    except (TypeError, ValueError):
+        return 30.0
+
+
+def online_check_timeout(cfg: dict) -> float:
+    """Validated connectivity-probe timeout (single home for the 1.5s default)."""
+    try:
+        return max(0.2, min(10.0, float((cfg or {}).get("online_check_timeout", 1.5))))
+    except (TypeError, ValueError):
+        return 1.5
+
 def ensure_dirs() -> tuple[Path, Path, Path]:
     c, d, s = config_dir(), data_dir(), state_dir()
     c.mkdir(parents=True, exist_ok=True)
@@ -124,7 +198,11 @@ def ensure_dirs() -> tuple[Path, Path, Path]:
             '# vocabulary biasing (Hex calls this Vocabulary)\n'
             '# keywords = ["Siobhan", "Krzysztof"]\n'
             '# paste_method = "auto"  # auto | wtype | clipboard | hyprland | stdout\n'
-            '# transcriber = "whistle"  # transcription engine (only "whistle" today)\n'
+            '# transcriber = "auto"  # auto (Groq cloud when online, local fallback) | whistle (local-only) | groq (cloud-only)\n'
+            '# groq_api_key = "gsk_..."  # or export GROQ_API_KEY; https://console.groq.com/keys\n'
+            '# groq_model = "whisper-large-v3-turbo"  # or "whisper-large-v3" for best accuracy\n'
+            '# groq_timeout = 30.0  # cloud request seconds before local fallback\n'
+            '# online_check_timeout = 1.5  # start-press connectivity probe seconds\n'
             '# audio_source = "sounddevice"  # mic backend (only "sounddevice" today)\n'
             '# notifier = "auto"  # auto | noctalia | noop\n'
             '# mic = null  # pin input: sounddevice index or name substring (see `whistle-dictate devices`)\n'

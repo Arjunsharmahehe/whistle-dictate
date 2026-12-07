@@ -7,11 +7,24 @@ imports (`engine.get_whistle`, `engine.WhistleEngine`,
 """
 from __future__ import annotations
 
+import threading
+
 from .transcribers.base import Transcriber, TranscriptionResult
 from .transcribers.whistle import WhistleEngine, WhistleTranscriber
 from .transcribers import available, create, get_transcriber, transcribe_audio
 
-get_whistle = get_transcriber
+_lock = threading.Lock()
+_whistle = None
+
+
+def get_whistle(cfg: dict | None = None):
+    """Back-compat: always the shared local Whistle engine (never auto/groq)."""
+    global _whistle
+    with _lock:
+        if _whistle is None:
+            _whistle = create("whistle")
+        return _whistle
+
 
 __all__ = ["Transcriber", "TranscriptionResult", "WhistleEngine",
            "WhistleTranscriber", "available", "create", "get_transcriber",

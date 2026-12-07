@@ -3,7 +3,12 @@
 # vocabulary biasing (Hex calls this Vocabulary)
 # keywords = ["Siobhan", "Krzysztof"]
 # paste_method = "auto"  # auto | hyprland | wtype | clipboard | stdout
-# transcriber = "whistle"  # transcription engine (only "whistle" today)
+# transcriber = "auto"  # auto (Groq cloud when online, local fallback) | whistle (local-only) | groq (cloud-only)
+# Get a key: https://console.groq.com/keys — or export GROQ_API_KEY (config wins over env)
+# groq_api_key = "gsk_..."
+# groq_model = "whisper-large-v3-turbo"  # or "whisper-large-v3" for best accuracy
+# groq_timeout = 30.0  # cloud request seconds before local fallback
+# online_check_timeout = 1.5  # start-press connectivity probe seconds
 # audio_source = "sounddevice"  # mic backend (only "sounddevice" today)
 # notifier = "auto"  # auto | noctalia | noop
 # mic = null  # pin input: sounddevice index or name substring (see `whistle-dictate devices`)

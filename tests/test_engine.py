@@ -31,11 +31,15 @@ class EngineTest(unittest.TestCase):
         self._had = sys.modules.get("cactus")
         _install_fake_cactus()
         from whistle_dictate import engine
-        engine._default = None  # fresh singleton per test
+        from whistle_dictate import transcribers
+        engine._whistle = None  # fresh singleton per test
+        transcribers._default = None
 
     def tearDown(self):
         from whistle_dictate import engine
-        engine._default = None
+        from whistle_dictate import transcribers
+        engine._whistle = None
+        transcribers._default = None
         if self._had is None:
             sys.modules.pop("cactus", None)
         else:

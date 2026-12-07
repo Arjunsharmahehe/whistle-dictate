@@ -4,10 +4,11 @@ All notable changes to whistle-dictate. Format follows Keep a Changelog; version
 
 ## [Unreleased]
 
-- Live README badges (stars, CI, last commit, license)
-- CI workflow: stdlib unittest matrix on 3.10–3.13
-- Cross-platform backend seams (`transcribers/`, `audio_sources/`, `paste_backends/`, `overlays/`, `notifiers/`, `platform.py`) with Hyprland defaults unchanged
-- `status --json` reports resolved platform + backends
+- `transcriber = "auto"` (new default): Groq Whisper cloud (`whisper-large-v3-turbo`) when online + `GROQ_API_KEY` set, local Whistle fallback otherwise. Any cloud failure (timeout, HTTP error, empty transcript) falls back to local; offline never touches the network
+- New `groq` (cloud-only) and `whistle` (local-only) transcribers; `get_whistle()` stays local-only for back-compat
+- Start-press connectivity probe (`net.is_online`, stdlib TCP, 1.5s default) so the worker skips the local preload when cloud will be used
+- `status` reports `network.online`, `groq.{configured,model,effective}`; `warm` preheats local + checks Groq reachability
+- Config: `groq_api_key` (or `GROQ_API_KEY` env), `groq_model`, `groq_timeout`, `online_check_timeout`
 
 ## [0.1.0] - 2026-11-25
 

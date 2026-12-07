@@ -20,7 +20,8 @@ hotkey → cli.start → session.spawn_worker + overlays.spawn
 | `pipeline.py` | transcribe→history→paste decisions | touch mic/model/Hyprland |
 | `config.py` | XDG paths, defaults, validation, accessors | import heavy deps |
 | `platform.py` | stdlib OS/desktop/capability probes | import numpy/gi/cactus |
-| `transcribers/` | `Transcriber` protocol + `whistle` impl + factory | — |
+| `transcribers/` | `Transcriber` protocol + `auto`/`whistle`/`groq` impls + factory | — |
+| `net.py` | stdlib connectivity probe (`is_online`, force-online/offline env) | import numpy/gi/cactus |
 | `audio_sources/` | `AudioSource` protocol + `sounddevice` impl | — |
 | `paste_backends/` | `PasteBackend` protocol + hyprland impls | — |
 | `overlays/` | `OverlayBackend` (`gtk` vs `noop`) | render in the worker |

@@ -110,7 +110,11 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(config.transcriber_name(cfg), "whistle")
         self.assertEqual(config.audio_source_name(cfg), "sounddevice")
         self.assertEqual(config.notifier_name(cfg), "auto")
-        self.assertEqual(config.transcriber_name({}), "whistle")
+        self.assertEqual(config.transcriber_name({}), "auto")
+        self.assertEqual(config.transcriber_name({"transcriber": "groq"}), "groq")
+        self.assertIsNone(config.groq_api_key({}))
+        self.assertEqual(config.groq_model({}), "whisper-large-v3-turbo")
+        self.assertEqual(config.groq_timeout({}), 30.0)
 
 
 if __name__ == "__main__":
