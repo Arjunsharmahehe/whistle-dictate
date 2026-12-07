@@ -35,6 +35,17 @@ GROQ_DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
 GROQ_DEFAULT_TIMEOUT = 30.0
 
 
+def _user_agent() -> str:
+    """Honest app UA. Cloudflare in front of api.groq.com 403s (error 1010)
+    the stdlib default `Python-urllib/*` UA, so identify the app instead."""
+    try:
+        from importlib.metadata import version
+        ver = version("whistle-dictate")
+    except Exception:
+        ver = "0.1.0"
+    return f"whistle-dictate/{ver}"
+
+
 def _api_key(explicit: str | None = None) -> str | None:
     key = (explicit or "").strip() if explicit else ""
     if not key:
@@ -116,6 +127,7 @@ class GroqTranscriber:
         req = urllib.request.Request(url, data=body, method="POST", headers={
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": content_type,
+            "User-Agent": _user_agent(),
         })
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:

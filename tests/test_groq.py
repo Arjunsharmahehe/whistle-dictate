@@ -69,6 +69,7 @@ class GroqTest(unittest.TestCase):
             seen["timeout"] = timeout
             ctype = req.get_header("Content-type")
             seen["multipart"] = "multipart/form-data" in (ctype or "")
+            seen["ua"] = req.get_header("User-agent")
             return FakeResp({"text": "  hello cloud  ", "language": "en"})
 
         orig = urllib.request.urlopen
@@ -82,6 +83,9 @@ class GroqTest(unittest.TestCase):
         self.assertEqual(res.language, "en")
         self.assertTrue(seen["auth"].startswith("Bearer "))
         self.assertTrue(seen["multipart"])
+        # Cloudflare 403s (error 1010) the stdlib Python-urllib/* UA.
+        self.assertTrue((seen["ua"] or "").startswith("whistle-dictate/"))
+        self.assertNotIn("Python-urllib", seen["ua"] or "")
 
     def test_empty_transcript_raises_for_fallback(self):
         import urllib.request
