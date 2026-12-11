@@ -112,6 +112,7 @@ While recording, a top center glass card shows a pulsing dot, a live timer, and 
 # keywords = ["Siobhan", "Krzysztof"]  # vocabulary biasing
 # paste_method = "auto"  # auto | hyprland | wtype | clipboard | stdout
 # transcriber = "auto"  # auto (Groq cloud when online, local fallback) | whistle (local-only) | groq (cloud-only)
+# allow_cloud = false  # hard privacy switch: never send audio to Groq; local only
 # groq_api_key = "gsk_..."  # or export GROQ_API_KEY — https://console.groq.com/keys
 # groq_model = "whisper-large-v3-turbo"  # or "whisper-large-v3" for best accuracy
 # audio_source = "sounddevice"
@@ -126,6 +127,10 @@ Get a key at https://console.groq.com/keys, then `export GROQ_API_KEY=gsk_...`
 Without a key — or offline — `auto` behaves exactly like `whistle`:
 local-only, nothing leaves the machine.
 `transcriber = "whistle"` pins local-only even when online.
+
+For a hard guarantee, set `allow_cloud = false`: the Groq path is skipped even
+when a key is present and `transcriber = "auto"`, and even the connectivity
+probe is not attempted. Everything stays local.
 
 Verify the cloud path (fallback is silent by design, so check explicitly):
 
@@ -179,7 +184,7 @@ Headless (`overlay = false`) drops the ~65 MB card. For reference, upstream: Whi
 ## Tests
 
 ```bash
-uv run python -m unittest discover -s tests -t .   # 71 tests, no mic/model/Hyprland/network needed
+uv run python -m unittest discover -s tests -t .   # 80 tests, no mic/model/Hyprland/network needed
 ```
 
 Stub engines and mocked subprocess throughout. Live smoke before pushing: `status`, file `transcribe`, `start` then `stop --print`, overlay reaps cleanly.
@@ -207,6 +212,11 @@ download, everything stays on device. `auto` with a key sends the recorded
 clip to the Groq API for higher-accuracy Whisper transcription when online,
 and falls back to local on any failure; `status --json` shows the effective
 path (`groq.effective`) without ever printing the key.
+
+`allow_cloud = false` is the hard switch: no Groq upload, no connectivity
+probe, local Whistle only — even if a key is configured. `status --json`
+reports `groq.allowed=false`, `network.probed=false`, and
+`backends.transcriber_effective="whistle"`.
 
 ## License
 

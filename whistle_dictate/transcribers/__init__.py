@@ -6,6 +6,8 @@
   fails for network reasons.
 - "whistle": local-only (nothing leaves the machine).
 - "groq": cloud-only (raises without a key; no silent fallback).
+- `allow_cloud = false` overrides all of the above: local Whistle only, and
+  no connectivity probe is attempted (hard privacy switch).
 
 Unknown names raise with the available list so future Windows/Mac engines
 fail visibly instead of silently falling back.
@@ -23,6 +25,14 @@ _default_key: tuple | None = None
 
 def available() -> tuple[str, ...]:
     return _AVAILABLE
+
+
+def effective_name(cfg: dict | None = None) -> str:
+    """Configured transcriber after the `allow_cloud = false` override."""
+    from .. import config as _config
+    if not _config.allow_cloud(cfg or {}):
+        return "whistle"
+    return str(_config.transcriber_name(cfg or {})).lower()
 
 
 def create(name: str | None = None, cfg: dict | None = None, **kwargs) -> Transcriber:
@@ -70,10 +80,12 @@ def _cache_key(name: str, cfg: dict | None) -> tuple:
 def get_transcriber(cfg: dict | None = None) -> Transcriber:
     """Shared default engine for production (loaded once, then hot)."""
     global _default, _default_key
-    name = (cfg or {}).get("transcriber", "auto") or "auto"
-    name = str(name).lower()
-    if name not in _AVAILABLE:
-        raise ValueError(f"unknown transcriber {name!r} (available: {', '.join(_AVAILABLE)})")
+    cfg = cfg or {}
+    configured = str(cfg.get("transcriber", "auto") or "auto").lower()
+    if configured not in _AVAILABLE:
+        raise ValueError(f"unknown transcriber {configured!r} "
+                         f"(available: {', '.join(_AVAILABLE)})")
+    name = effective_name(cfg)
     key = _cache_key(name, cfg)
     with _lock:
         if _default is None or getattr(_default, "name", "") != name or _default_key != key:
@@ -100,4 +112,4 @@ def transcribe_audio(samples, language=None, keywords=None,
 
 
 __all__ = ["Transcriber", "TranscriptionResult", "available", "create",
-           "get_transcriber", "transcribe_audio"]
+           "effective_name", "get_transcriber", "transcribe_audio"]

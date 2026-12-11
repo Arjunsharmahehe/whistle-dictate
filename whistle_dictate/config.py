@@ -23,6 +23,7 @@ DEFAULTS = {
     "keywords": [],            # vocabulary biasing, e.g. ["Siobhan", "Krzysztof"]
     "paste_method": "auto",    # auto | wtype | clipboard | hyprland | stdout
     "transcriber": "auto",     # auto | whistle (local) | groq (cloud Whisper)
+    "allow_cloud": True,       # false = never contact Groq; local Whistle only
     "audio_source": "sounddevice",  # mic backend; only "sounddevice" today
     "notifier": "auto",        # auto | noctalia | noop (short OSD feedback)
     "sample_rate": 16000,
@@ -84,6 +85,17 @@ def _validate(cfg: dict, path) -> None:
             print(f"whistle-dictate: {key} must be a string in {path}; using default",
                   file=sys.stderr, flush=True)
             cfg[key] = DEFAULTS[key]
+    # Hard privacy switch: only a real bool enables the cloud. Anything else
+    # fails closed (local-only), because a typo must never send audio out.
+    ac = cfg.get("allow_cloud", True)
+    if not isinstance(ac, bool):
+        print(f"whistle-dictate: allow_cloud must be true/false in {path}; "
+              f"using false (local-only)", file=sys.stderr, flush=True)
+        ac = False
+    cfg["allow_cloud"] = ac
+    if not ac and cfg.get("transcriber") == "groq":
+        print(f"whistle-dictate: transcriber = \"groq\" ignored: allow_cloud = false "
+              f"in {path}; using local whistle", file=sys.stderr, flush=True)
     # Groq cloud settings: coerce, never print the key itself.
     gm = cfg.get("groq_model")
     if gm is not None and (not isinstance(gm, str) or not gm.strip()):
@@ -127,6 +139,15 @@ def paste_method(cfg: dict) -> str:
 def transcriber_name(cfg: dict) -> str:
     """Validated transcriber name (single home for the 'auto' default)."""
     return cfg.get("transcriber", "auto") or "auto"
+
+
+def allow_cloud(cfg: dict) -> bool:
+    """Hard privacy switch: False = never send audio to Groq (local only).
+
+    Missing means allowed (back-compat); a non-bool value fails closed.
+    """
+    v = (cfg or {}).get("allow_cloud", True)
+    return v if isinstance(v, bool) else False
 
 
 def audio_source_name(cfg: dict) -> str:
@@ -199,6 +220,7 @@ def ensure_dirs() -> tuple[Path, Path, Path]:
             '# keywords = ["Siobhan", "Krzysztof"]\n'
             '# paste_method = "auto"  # auto | wtype | clipboard | hyprland | stdout\n'
             '# transcriber = "auto"  # auto (Groq cloud when online, local fallback) | whistle (local-only) | groq (cloud-only)\n'
+            '# allow_cloud = false  # hard privacy switch: never send audio to Groq; local only\n'
             '# groq_api_key = "gsk_..."  # or export GROQ_API_KEY; https://console.groq.com/keys\n'
             '# groq_model = "whisper-large-v3-turbo"  # or "whisper-large-v3" for best accuracy\n'
             '# groq_timeout = 30.0  # cloud request seconds before local fallback\n'

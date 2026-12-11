@@ -72,8 +72,34 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config.paste_method(cfg), "auto")
         self.assertEqual(config.sensitivity(cfg), 1.0)
         self.assertEqual(config.paste_method({}), "auto")
+        self.assertTrue(config.allow_cloud({}))
+        self.assertFalse(config.allow_cloud({"allow_cloud": False}))
+        self.assertFalse(config.allow_cloud({"allow_cloud": "false"}))  # fails closed
         self.assertEqual(config.SENSITIVITY_MIN, 0.3)
         self.assertEqual(config.SENSITIVITY_MAX, 3.0)
+
+    def test_allow_cloud_default_true(self):
+        cfg, err = self._load()
+        self.assertEqual(err, "")
+        self.assertTrue(cfg["allow_cloud"])
+
+    def test_allow_cloud_false_roundtrip(self):
+        self._write('allow_cloud = false\n')
+        cfg, err = self._load()
+        self.assertEqual(err, "")
+        self.assertFalse(cfg["allow_cloud"])
+
+    def test_bad_allow_cloud_fails_closed(self):
+        self._write('allow_cloud = "no"\n')
+        cfg, err = self._load()
+        self.assertIn("allow_cloud must be true/false", err)
+        self.assertFalse(cfg["allow_cloud"])
+
+    def test_groq_transcriber_ignored_when_cloud_disabled(self):
+        self._write('allow_cloud = false\ntranscriber = "groq"\n')
+        cfg, err = self._load()
+        self.assertIn("allow_cloud = false", err)
+        self.assertFalse(cfg["allow_cloud"])
 
 
 if __name__ == "__main__":

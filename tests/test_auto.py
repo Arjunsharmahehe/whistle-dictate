@@ -105,6 +105,44 @@ class AutoTest(unittest.TestCase):
         self.assertEqual(res.text, "local heard")
         self.assertEqual(probed, [])  # no probe wasted without a key
 
+    def test_allow_cloud_false_never_probes_or_calls_cloud(self):
+        probed = []
+        from whistle_dictate.transcribers.auto import AutoTranscriber
+        local, remote = StubLocal(), StubRemote()
+        auto = AutoTranscriber(
+            cfg={"allow_cloud": False, "groq_api_key": "gsk_x"},
+            local=local, remote=remote,
+            online_check=lambda timeout=None: probed.append(1) or True)
+        self.assertTrue(auto._should_preload_local())
+        res = auto.transcribe(_samples())
+        self.assertEqual(res.text, "local heard")
+        self.assertEqual(res.extra.get("engine"), "whistle")
+        self.assertFalse(res.extra.get("fallback", False))
+        self.assertEqual(remote.calls, 0)
+        self.assertEqual(probed, [])  # hard switch: not even a probe
+
+    def test_get_transcriber_forces_local_when_cloud_disabled(self):
+        from unittest.mock import patch
+        from whistle_dictate import transcribers
+        fake = StubLocal()
+        transcribers._default = None
+        try:
+            with patch.object(transcribers, "create", return_value=fake) as create:
+                eng = transcribers.get_transcriber(
+                    {"transcriber": "groq", "allow_cloud": False,
+                     "groq_api_key": "gsk_x"})
+            self.assertIs(eng, fake)
+            create.assert_called_once()
+            self.assertEqual(create.call_args.args[0], "whistle")
+        finally:
+            transcribers._default = None
+
+    def test_unknown_raises_even_when_cloud_disabled(self):
+        from whistle_dictate import transcribers
+        with self.assertRaises(ValueError):
+            transcribers.get_transcriber(
+                {"transcriber": "sapi-never-exists", "allow_cloud": False})
+
     def test_get_transcriber_caches_by_key(self):
         from whistle_dictate import transcribers
         transcribers._default = None

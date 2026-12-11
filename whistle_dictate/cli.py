@@ -125,6 +125,15 @@ def cmd_warm(args) -> int:
     from .transcribers import get_transcriber, create
     from . import config as _config
     from . import net as _net
+    if not _config.allow_cloud(cfg):
+        try:
+            create("whistle")
+        except Exception as e:
+            print(f"warm failed: {e}", file=sys.stderr, flush=True)
+            return 1
+        print("whistle ready (16.9 MB, resident in this process only) — "
+              "cloud disabled (allow_cloud = false), local-only", flush=True)
+        return 0
     name = transcriber_name(cfg)
     try:
         if name == "auto":
@@ -210,6 +219,7 @@ def cmd_transcribe(args) -> int:
 def cmd_status(args) -> int:
     from . import platform as _platform
     from .transcribers import available as _trans_available
+    from .transcribers import effective_name as _effective
     from .paste_backends import available as _paste_available
     from . import config as _config
     cfg = load_config()
@@ -219,13 +229,17 @@ def cmd_status(args) -> int:
         engine = "cactus-compute " + getattr(cactus, "__version__", "?")
     except Exception:
         engine = "not installed"
-    try:
-        from . import net as _net
-        online = _net.is_online(
-            timeout=_config.online_check_timeout(cfg))
-    except Exception:
-        online = False
+    cloud = _config.allow_cloud(cfg)
+    online = None
+    if cloud:
+        try:
+            from . import net as _net
+            online = _net.is_online(
+                timeout=_config.online_check_timeout(cfg))
+        except Exception:
+            online = False
     groq_key = _config.groq_api_key(cfg)
+    effective = _effective(cfg)
     st = {
         "app": "whistle-dictate",
         "recording": pid is not None,
@@ -234,19 +248,22 @@ def cmd_status(args) -> int:
         "model": {"id": "whistle.cact", "size": "16.9 MB",
                    "languages": ["en", "de", "fr", "es", "it", "nl", "pl"]},
         "language": cfg.get("language") or "auto-detect",
-        "network": {"online": online},
+        "network": {"online": online, "probed": cloud},
         "groq": {
+            "allowed": cloud,
             "configured": groq_key is not None,
             "model": _config.groq_model(cfg),
             "timeout_s": _config.groq_timeout(cfg),
-            # Effective path for the next dictation: cloud only when both hold.
-            "effective": ("groq" if (online and groq_key
-                                     and transcriber_name(cfg) in ("auto", "groq"))
+            # Effective path for the next dictation: cloud only when allowed,
+            # online, keyed, and the configured engine can use it.
+            "effective": ("groq" if (cloud and online and groq_key
+                                     and effective in ("auto", "groq"))
                           else "whistle"),
         },
         "platform": {"os": _platform.os_name(), "desktop": _platform.desktop()},
         "backends": {
             "transcriber": transcriber_name(cfg),
+            "transcriber_effective": effective,
             "transcribers": list(_trans_available()),
             "audio_source": audio_source_name(cfg),
             "notifier": notifier_name(cfg),

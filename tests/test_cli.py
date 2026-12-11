@@ -1,5 +1,10 @@
 """Tests for the CLI adapter's result rendering (single home)."""
+import argparse
+import io
+import json
 import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
 from whistle_dictate.cli import format_result
 
@@ -32,6 +37,42 @@ class FormatResultTest(unittest.TestCase):
                             paste=True, print_text=False)
         self.assertIn("pasted via clipboard-only: hi", msg)
         self.assertIn("Ctrl+V", msg)
+
+
+class CloudSwitchTest(unittest.TestCase):
+    """`allow_cloud = false` must keep even `status`/`warm` off the wire."""
+
+    def test_status_does_not_probe_when_cloud_disabled(self):
+        from whistle_dictate import cli
+        cfg = {"allow_cloud": False, "transcriber": "auto"}
+        out = io.StringIO()
+        with patch.object(cli, "load_config", return_value=cfg), \
+             patch.object(cli.session, "is_recording", return_value=None), \
+             patch("whistle_dictate.net.is_online",
+                   side_effect=AssertionError("probe must not run")), \
+             redirect_stdout(out):
+            rc = cli.cmd_status(argparse.Namespace(json=True))
+        self.assertEqual(rc, 0)
+        st = json.loads(out.getvalue())
+        self.assertIsNone(st["network"]["online"])
+        self.assertFalse(st["network"]["probed"])
+        self.assertFalse(st["groq"]["allowed"])
+        self.assertEqual(st["groq"]["effective"], "whistle")
+        self.assertEqual(st["backends"]["transcriber_effective"], "whistle")
+
+    def test_warm_does_not_probe_when_cloud_disabled(self):
+        from whistle_dictate import cli
+        cfg = {"allow_cloud": False, "transcriber": "auto"}
+        out = io.StringIO()
+        with patch.object(cli, "load_config", return_value=cfg), \
+             patch.object(cli, "ensure_dirs"), \
+             patch("whistle_dictate.transcribers.create"), \
+             patch("whistle_dictate.net.is_online",
+                   side_effect=AssertionError("probe must not run")), \
+             redirect_stdout(out):
+            rc = cli.cmd_warm(argparse.Namespace())
+        self.assertEqual(rc, 0)
+        self.assertIn("local-only", out.getvalue())
 
 
 if __name__ == "__main__":

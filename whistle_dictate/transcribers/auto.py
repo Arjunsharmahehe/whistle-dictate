@@ -64,9 +64,14 @@ class AutoTranscriber:
         self._remote_init_error: str | None = None
 
         # Resolve Groq settings (config file wins, env GROQ_API_KEY fills in).
-        try:
-            self._groq_key = _config.groq_api_key(self.cfg)
-        except Exception:
+        # `allow_cloud = false` is a hard switch: no key, no remote, no probe.
+        self._cloud_allowed = _config.allow_cloud(self.cfg)
+        if self._cloud_allowed:
+            try:
+                self._groq_key = _config.groq_api_key(self.cfg)
+            except Exception:
+                self._groq_key = None
+        else:
             self._groq_key = None
         try:
             self._online_timeout = float(
@@ -84,7 +89,7 @@ class AutoTranscriber:
                 pass  # load errors surface at transcribe() time as result dicts
 
     def _should_preload_local(self) -> bool:
-        if not self._groq_key:
+        if not self._cloud_allowed or not self._groq_key:
             return True
         try:
             online = bool(self._online_check(timeout=self._online_timeout))
@@ -101,6 +106,8 @@ class AutoTranscriber:
         return self._local
 
     def _get_remote(self):
+        if not self._cloud_allowed:
+            return None
         if self._remote is not None:
             return self._remote
         if self._remote_init_error is not None:

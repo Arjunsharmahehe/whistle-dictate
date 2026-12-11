@@ -5,6 +5,7 @@ All notable changes to whistle-dictate. Format follows Keep a Changelog; version
 ## [Unreleased]
 
 - `transcriber = "auto"` (new default): Groq Whisper cloud (`whisper-large-v3-turbo`) when online + `GROQ_API_KEY` set, local Whistle fallback otherwise. Any cloud failure (timeout, HTTP error, empty transcript) falls back to local; offline never touches the network
+- `allow_cloud = false`: hard privacy switch — local Whistle only, no Groq request and no connectivity probe (fails closed on a non-boolean value)
 - New `groq` (cloud-only) and `whistle` (local-only) transcribers; `get_whistle()` stays local-only for back-compat
 - Start-press connectivity probe (`net.is_online`, stdlib TCP, 1.5s default) so the worker skips the local preload when cloud will be used
 - `status` reports `network.online`, `groq.{configured,model,effective}`; `warm` preheats local + checks Groq reachability
