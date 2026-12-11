@@ -1,13 +1,13 @@
 """Transcriber factory: name -> implementation.
 
 `get_transcriber(cfg)` is the single home for engine selection:
-- "auto" (default): Groq Whisper cloud when online + key present, otherwise
-  local Whistle. Any cloud failure falls back to local, so dictation never
-  fails for network reasons.
+- "auto" (default): Groq Whisper cloud when `allow_cloud = true`, online, and
+  a key is present; otherwise local Whistle. Any cloud failure falls back to
+  local, so dictation never fails for network reasons.
 - "whistle": local-only (nothing leaves the machine).
 - "groq": cloud-only (raises without a key; no silent fallback).
-- `allow_cloud = false` overrides all of the above: local Whistle only, and
-  no connectivity probe is attempted (hard privacy switch).
+- `allow_cloud = false` (default) overrides all of the above: local Whistle
+  only, and no connectivity probe is attempted (hard privacy switch).
 
 Unknown names raise with the available list so future Windows/Mac engines
 fail visibly instead of silently falling back.

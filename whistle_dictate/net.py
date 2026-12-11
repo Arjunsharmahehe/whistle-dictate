@@ -1,8 +1,9 @@
 """Internet connectivity probe (stdlib only).
 
-Used on `start` (first Alt+Space press) to decide the transcription path:
-online + Groq key -> Groq Whisper API for higher accuracy;
+Used on `start` (first Alt+Space press) to decide the transcription path when
+`allow_cloud = true`: online + Groq key -> Groq Whisper API for higher accuracy;
 offline (or API failure) -> local Whistle fallback, nothing leaves the machine.
+With `allow_cloud = false` (the default) no probe is attempted at all.
 
 Design notes:
 - stdlib `socket` only, no DNS-then-HTTP double cost. A TCP connect to a

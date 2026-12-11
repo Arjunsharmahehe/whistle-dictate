@@ -42,7 +42,8 @@ class StubRemote:
 
 def _auto(local, remote=None, online=True, key="gsk_x"):
     from whistle_dictate.transcribers.auto import AutoTranscriber
-    cfg = {"groq_api_key": key, "groq_model": "whisper-large-v3-turbo",
+    cfg = {"allow_cloud": True, "groq_api_key": key,
+           "groq_model": "whisper-large-v3-turbo",
            "groq_base_url": "https://api.groq.com/openai/v1",
            "groq_timeout": 5.0, "online_check_timeout": 0.5}
     if key is None:
@@ -148,10 +149,13 @@ class AutoTest(unittest.TestCase):
         transcribers._default = None
         try:
             a = transcribers.get_transcriber({"transcriber": "auto",
+                                              "allow_cloud": True,
                                               "groq_api_key": "gsk_1"})
             b = transcribers.get_transcriber({"transcriber": "auto",
+                                              "allow_cloud": True,
                                               "groq_api_key": "gsk_1"})
             c = transcribers.get_transcriber({"transcriber": "auto",
+                                              "allow_cloud": True,
                                               "groq_api_key": "gsk_2"})
             self.assertIs(a, b)
             self.assertIsNot(a, c)

@@ -72,13 +72,19 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config.paste_method(cfg), "auto")
         self.assertEqual(config.sensitivity(cfg), 1.0)
         self.assertEqual(config.paste_method({}), "auto")
-        self.assertTrue(config.allow_cloud({}))
-        self.assertFalse(config.allow_cloud({"allow_cloud": False}))
+        self.assertFalse(config.allow_cloud({}))
+        self.assertTrue(config.allow_cloud({"allow_cloud": True}))
         self.assertFalse(config.allow_cloud({"allow_cloud": "false"}))  # fails closed
         self.assertEqual(config.SENSITIVITY_MIN, 0.3)
         self.assertEqual(config.SENSITIVITY_MAX, 3.0)
 
-    def test_allow_cloud_default_true(self):
+    def test_allow_cloud_default_false(self):
+        cfg, err = self._load()
+        self.assertEqual(err, "")
+        self.assertFalse(cfg["allow_cloud"])
+
+    def test_allow_cloud_true_roundtrip(self):
+        self._write('allow_cloud = true\n')
         cfg, err = self._load()
         self.assertEqual(err, "")
         self.assertTrue(cfg["allow_cloud"])

@@ -14,13 +14,13 @@
   <a href="https://github.com/Arjunsharmahehe/whistle-dictate/blob/main/LICENSE"><img alt="license MIT" src="https://shieldcn.dev/github/license/Arjunsharmahehe/whistle-dictate.svg?variant=secondary" /></a>
 </p>
 
-<p align="center"><em>Press a hotkey, speak, press again. Your words appear at the cursor. Local-first, with optional Groq cloud accuracy.</em></p>
+<p align="center"><em>Press a hotkey, speak, press again. Your words appear at the cursor. Local by default, with opt-in Groq cloud accuracy.</em></p>
 
 <p align="center">
   <img src="docs/demo.gif" alt="Demo: hotkey starts the glass recording card, speaking, then transcribed text appears at the cursor" width="720" />
 </p>
 
-**whistle-dictate** is Hex-like voice dictation for Hyprland, in Python. By default it uses [Cactus Whistle](https://cactuscompute.com/blog/whistle), a 16.9 MB on-device model (en/de/fr/es/it/nl/pl) — and when online with a `GROQ_API_KEY` set, it uses Groq's hosted Whisper (`whisper-large-v3-turbo`) for higher accuracy, falling back to local on any failure. Live glass recording card, global toggle hotkey, paste at cursor. Inspired by [anomalyco/hex](https://github.com/anomalyco/hex). Hex only loads GGUF Parakeet/Whisper models via `transcribe.cpp`, while Whistle is a `.cact` for the Cactus engine, so this project exists.
+**whistle-dictate** is Hex-like voice dictation for Hyprland, in Python. By default it uses [Cactus Whistle](https://cactuscompute.com/blog/whistle), a 16.9 MB on-device model (en/de/fr/es/it/nl/pl), and nothing leaves the machine. Groq's hosted Whisper (`whisper-large-v3-turbo`) is opt-in: set `allow_cloud = true` plus a `GROQ_API_KEY`, and when online it uses the cloud for higher accuracy, falling back to local on any failure. Live glass recording card, global toggle hotkey, paste at cursor. Inspired by [anomalyco/hex](https://github.com/anomalyco/hex). Hex only loads GGUF Parakeet/Whisper models via `transcribe.cpp`, while Whistle is a `.cact` for the Cactus engine, so this project exists.
 
 ## Contents
 
@@ -111,8 +111,8 @@ While recording, a top center glass card shows a pulsing dot, a live timer, and 
 # language = "en"   # None = auto-detect (en/de/fr/es/it/nl/pl)
 # keywords = ["Siobhan", "Krzysztof"]  # vocabulary biasing
 # paste_method = "auto"  # auto | hyprland | wtype | clipboard | stdout
-# transcriber = "auto"  # auto (Groq cloud when online, local fallback) | whistle (local-only) | groq (cloud-only)
-# allow_cloud = false  # hard privacy switch: never send audio to Groq; local only
+# transcriber = "auto"  # auto (cloud when allow_cloud=true, else local) | whistle | groq
+# allow_cloud = true  # opt in to Groq cloud; default false = local only
 # groq_api_key = "gsk_..."  # or export GROQ_API_KEY — https://console.groq.com/keys
 # groq_model = "whisper-large-v3-turbo"  # or "whisper-large-v3" for best accuracy
 # audio_source = "sounddevice"
@@ -124,18 +124,19 @@ While recording, a top center glass card shows a pulsing dot, a live timer, and 
 
 Get a key at https://console.groq.com/keys, then `export GROQ_API_KEY=gsk_...`
 (or set `groq_api_key` in config; config wins over env, `chmod 600` the file).
-Without a key — or offline — `auto` behaves exactly like `whistle`:
-local-only, nothing leaves the machine.
-`transcriber = "whistle"` pins local-only even when online.
+Cloud is opt-in: also set `allow_cloud = true`. Without it — or without a key,
+or offline — `auto` behaves exactly like `whistle`: local-only, nothing leaves
+the machine. `transcriber = "whistle"` pins local-only even when cloud is
+allowed.
 
-For a hard guarantee, set `allow_cloud = false`: the Groq path is skipped even
-when a key is present and `transcriber = "auto"`, and even the connectivity
-probe is not attempted. Everything stays local.
+`allow_cloud = false` is the default and the hard guarantee: the Groq path is
+skipped even when a key is present, and even the connectivity probe is not
+attempted. Everything stays local.
 
-Verify the cloud path (fallback is silent by design, so check explicitly):
+Verify the cloud path (opt-in; fallback is silent by design, so check explicitly):
 
 ```bash
-whistle-dictate status --json   # groq.configured=true, groq.effective=groq when online
+whistle-dictate status --json   # groq.allowed=true, groq.effective=groq when online
 whistle-dictate warm            # "whistle ready + Groq whisper-large-v3-turbo reachable"
 whistle-dictate transcribe clip.wav --json  # "engine": "groq" on cloud, "fallback": true on local
 ```
@@ -148,7 +149,7 @@ Same flow on every OS, different backends. Only Hyprland/Linux is fully wired. A
 
 | Surface | Today | Future |
 |---|---|---|
-| Transcription (`transcribers/`) | `auto` (Groq `whisper-large-v3-turbo` cloud when online + key, else local `whistle` 16.9 MB `.cact`) | macOS Speech, Windows SAPI |
+| Transcription (`transcribers/`) | `auto` (local `whistle` by default; Groq `whisper-large-v3-turbo` when `allow_cloud = true` + online + key) | macOS Speech, Windows SAPI |
 | Audio (`audio_sources/`) | `sounddevice` | coreaudio, wasapi |
 | Paste (`paste_backends/`) | `hyprland` (wtype, wl-copy+hyprctl) | `pbcopy`+osascript, `clip`+SendKeys |
 | Overlay (`overlays/`) | `gtk` on Linux, `noop` elsewhere | aqua/windows native card |
@@ -179,12 +180,12 @@ Headless (`overlay = false`) drops the ~65 MB card. For reference, upstream: Whi
 | First run slow | Run `whistle-dictate warm` to download `whistle.cact` once |
 | `already recording` stuck | `whistle-dictate cancel`, then `status` shows `"recording": false` |
 | `status` shows engine `not installed` | `uv sync` |
-| Cloud transcriptions silently local (`"fallback": true`) | `transcribe file.wav --json` shows `fallback_error` (timeout, HTTP error, no key); fix that, then `warm` again |
+| Cloud transcriptions silently local (`"fallback": true`) | Check `groq.allowed` in `status` (opt in with `allow_cloud = true`); `transcribe file.wav --json` shows `fallback_error` (timeout, HTTP error, no key); fix that, then `warm` again |
 
 ## Tests
 
 ```bash
-uv run python -m unittest discover -s tests -t .   # 80 tests, no mic/model/Hyprland/network needed
+uv run python -m unittest discover -s tests -t .   # 81 tests, no mic/model/Hyprland/network needed
 ```
 
 Stub engines and mocked subprocess throughout. Live smoke before pushing: `status`, file `transcribe`, `start` then `stop --print`, overlay reaps cleanly.
@@ -206,17 +207,13 @@ PRs welcome, especially new backends. See [`CONTRIBUTING.md`](CONTRIBUTING.md) f
 
 <a id="privacy"></a>
 
-Local-first. `transcriber = "whistle"` (and `auto` without a key or offline)
-never sends audio or text anywhere — after the one time `whistle.cact`
-download, everything stays on device. `auto` with a key sends the recorded
-clip to the Groq API for higher-accuracy Whisper transcription when online,
-and falls back to local on any failure; `status --json` shows the effective
-path (`groq.effective`) without ever printing the key.
-
-`allow_cloud = false` is the hard switch: no Groq upload, no connectivity
-probe, local Whistle only — even if a key is configured. `status --json`
-reports `groq.allowed=false`, `network.probed=false`, and
-`backends.transcriber_effective="whistle"`.
+Local by default. `allow_cloud = false` is the default: no Groq upload, no
+connectivity probe, local Whistle only — even if a key is configured.
+`transcriber = "whistle"` pins the same. Opt in with `allow_cloud = true`
+plus a key: `auto` then sends the recorded clip to the Groq API when online
+for higher-accuracy Whisper, and falls back to local on any failure;
+`status --json` shows the effective path (`groq.effective`) without ever
+printing the key.
 
 ## License
 

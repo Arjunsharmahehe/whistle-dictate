@@ -23,7 +23,7 @@ DEFAULTS = {
     "keywords": [],            # vocabulary biasing, e.g. ["Siobhan", "Krzysztof"]
     "paste_method": "auto",    # auto | wtype | clipboard | hyprland | stdout
     "transcriber": "auto",     # auto | whistle (local) | groq (cloud Whisper)
-    "allow_cloud": True,       # false = never contact Groq; local Whistle only
+    "allow_cloud": False,      # true = allow Groq cloud; false = local Whistle only
     "audio_source": "sounddevice",  # mic backend; only "sounddevice" today
     "notifier": "auto",        # auto | noctalia | noop (short OSD feedback)
     "sample_rate": 16000,
@@ -87,7 +87,7 @@ def _validate(cfg: dict, path) -> None:
             cfg[key] = DEFAULTS[key]
     # Hard privacy switch: only a real bool enables the cloud. Anything else
     # fails closed (local-only), because a typo must never send audio out.
-    ac = cfg.get("allow_cloud", True)
+    ac = cfg.get("allow_cloud", False)
     if not isinstance(ac, bool):
         print(f"whistle-dictate: allow_cloud must be true/false in {path}; "
               f"using false (local-only)", file=sys.stderr, flush=True)
@@ -142,11 +142,12 @@ def transcriber_name(cfg: dict) -> str:
 
 
 def allow_cloud(cfg: dict) -> bool:
-    """Hard privacy switch: False = never send audio to Groq (local only).
+    """Privacy switch: True = Groq cloud allowed; False = local only.
 
-    Missing means allowed (back-compat); a non-bool value fails closed.
+    Missing means local-only (the public default); a non-bool value fails
+    closed as well.
     """
-    v = (cfg or {}).get("allow_cloud", True)
+    v = (cfg or {}).get("allow_cloud", False)
     return v if isinstance(v, bool) else False
 
 
@@ -219,8 +220,8 @@ def ensure_dirs() -> tuple[Path, Path, Path]:
             '# vocabulary biasing (Hex calls this Vocabulary)\n'
             '# keywords = ["Siobhan", "Krzysztof"]\n'
             '# paste_method = "auto"  # auto | wtype | clipboard | hyprland | stdout\n'
-            '# transcriber = "auto"  # auto (Groq cloud when online, local fallback) | whistle (local-only) | groq (cloud-only)\n'
-            '# allow_cloud = false  # hard privacy switch: never send audio to Groq; local only\n'
+            '# transcriber = "auto"  # auto (cloud when allow_cloud=true, else local) | whistle | groq\n'
+            '# allow_cloud = true  # opt in to Groq cloud; default false = local only\n'
             '# groq_api_key = "gsk_..."  # or export GROQ_API_KEY; https://console.groq.com/keys\n'
             '# groq_model = "whisper-large-v3-turbo"  # or "whisper-large-v3" for best accuracy\n'
             '# groq_timeout = 30.0  # cloud request seconds before local fallback\n'

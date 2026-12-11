@@ -115,6 +115,8 @@ class BackendTest(unittest.TestCase):
         self.assertIsNone(config.groq_api_key({}))
         self.assertEqual(config.groq_model({}), "whisper-large-v3-turbo")
         self.assertEqual(config.groq_timeout({}), 30.0)
+        self.assertFalse(config.allow_cloud({}))
+        self.assertTrue(config.allow_cloud({"allow_cloud": True}))
 
 
 if __name__ == "__main__":

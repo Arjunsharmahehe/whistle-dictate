@@ -1,6 +1,7 @@
-"""Auto transcriber: Groq cloud when online, local Whistle fallback.
+"""Auto transcriber: Groq cloud when opted in, local Whistle fallback.
 
 Decision tree per `transcribe()` (and mirrored in `__init__` preload):
+0. `allow_cloud = false` (default) -> local Whistle, no key read, no probe.
 1. No Groq key -> local Whistle immediately (no network probe wasted).
 2. Offline (`net.is_online` False) -> local Whistle immediately.
 3. Online + key -> try Groq; on ANY failure (timeout, HTTP error, bad JSON,
@@ -64,7 +65,8 @@ class AutoTranscriber:
         self._remote_init_error: str | None = None
 
         # Resolve Groq settings (config file wins, env GROQ_API_KEY fills in).
-        # `allow_cloud = false` is a hard switch: no key, no remote, no probe.
+        # `allow_cloud = false` (the default) is a hard switch: no key, no
+        # remote, no probe.
         self._cloud_allowed = _config.allow_cloud(self.cfg)
         if self._cloud_allowed:
             try:
