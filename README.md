@@ -120,6 +120,10 @@ While recording, a top center glass card shows a pulsing dot, a live timer, and 
 # overlay = true     # false = headless, saves ~65 MB
 # mic = null  # sounddevice index or name substring (see `devices`)
 # sensitivity = 1.0  # spectrum gate strictness, 0.3..3.0
+# cleanup = false  # opt-in Unfiller filter before pasting
+# cleanup_model = "/path/to/unfiller/models/minilm-prompt-v1/onnx"
+# cleanup_profile = "safe"  # safe | strict
+# cleanup_tokenizer = "pruned"  # low memory; "full" keeps a little more quality
 ```
 
 Get a key at https://console.groq.com/keys, then `export GROQ_API_KEY=gsk_...`
@@ -141,6 +145,27 @@ whistle-dictate warm            # "whistle ready + Groq whisper-large-v3-turbo r
 whistle-dictate transcribe clip.wav --json  # "engine": "groq" on cloud, "fallback": true on local
 ```
 
+### Opt-in Unfiller cleanup
+
+Set `cleanup = true` to run a local Unfiller tagger between the speech-to-text result and the paste. It removes fillers, repetitions, false starts and self-repairs by deleting spans only; it cannot rewrite, reorder or insert words. A cleanup failure falls back to the raw transcript, so dictation never fails because of it.
+
+```bash
+# from the whistle-dictate checkout, with ../unfiller or cleanup_model set
+uv sync --extra cleanup
+uv run whistle-dictate warm   # preloads Whistle and the Unfiller ONNX model
+```
+
+The adapter looks for `../unfiller/models/minilm-prompt-v1/onnx` by default. Override with `cleanup_model` or `UNFILLER_ONNX_DIR`. `cleanup_tokenizer = "pruned"` keeps the optional cleaner around 100 MB RSS and loads the 15.4 MB int8 encoder; `"full"` uses the original tokenizer for slightly better edge-case quality. `cleanup_profile = "strict"` keeps more ambiguous lead-ins.
+
+```toml
+cleanup = true
+cleanup_model = "/home/you/Projects/unfiller/models/minilm-prompt-v1/onnx"
+cleanup_profile = "safe"
+cleanup_tokenizer = "pruned"
+```
+
+Only `en`, `de`, `fr` and `hi` are supported; other languages pass through raw. The filter is text-only, so it never sends audio anywhere. `status --json` shows `cleanup.{enabled,model,profile,tokenizer}`.
+
 History lives in `~/.local/share/whistle-dictate/history.jsonl` (private, outside the repo). Ephemeral state in `$XDG_RUNTIME_DIR/whistle-dictate/`. Paste debug log at `~/.local/share/whistle-dictate/paste-debug.log`.
 
 ## Backends
@@ -154,6 +179,7 @@ Same flow on every OS, different backends. Only Hyprland/Linux is fully wired. A
 | Paste (`paste_backends/`) | `hyprland` (wtype, wl-copy+hyprctl) | `pbcopy`+osascript, `clip`+SendKeys |
 | Overlay (`overlays/`) | `gtk` on Linux, `noop` elsewhere | aqua/windows native card |
 | Notify (`notifiers/`) | `noctalia` on Hyprland, `noop` elsewhere | notification center, toast |
+| Cleanup (`cleanup/`) | opt-in Unfiller ONNX int8, fail-open | other deletion-only taggers |
 
 Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -165,6 +191,7 @@ Measured on this box, not marketing. No daemon, so idle is zero by construction.
 |---|---|---|
 | Idle | 0 MB | Every process exits after each run |
 | Recording | ~165 MB | Worker ~100 (mic plus preloaded model) plus card ~65 |
+| Cleanup on (opt-in) | ~+100 MB | ONNX int8 plus pruned tokenizer in the worker; 2–6 ms per short command |
 | Transcribe peak | ~84 MB | Peak VmRSS transcribing a file |
 | Disk | ~130 MB | venv 113 plus model 17 |
 
@@ -180,12 +207,13 @@ Headless (`overlay = false`) drops the ~65 MB card. For reference, upstream: Whi
 | First run slow | Run `whistle-dictate warm` to download `whistle.cact` once |
 | `already recording` stuck | `whistle-dictate cancel`, then `status` shows `"recording": false` |
 | `status` shows engine `not installed` | `uv sync` |
+| `cleanup` enabled but text unchanged / warning | Run `whistle-dictate warm`, check `status --json` → `cleanup.model`, and install with `uv sync --extra cleanup`; unsupported languages pass through raw by design |
 | Cloud transcriptions silently local (`"fallback": true`) | Check `groq.allowed` in `status` (opt in with `allow_cloud = true`); `transcribe file.wav --json` shows `fallback_error` (timeout, HTTP error, no key); fix that, then `warm` again |
 
 ## Tests
 
 ```bash
-uv run python -m unittest discover -s tests -t .   # 81 tests, no mic/model/Hyprland/network needed
+uv run python -m unittest discover -s tests -t .   # 98 tests, no mic/model/Hyprland/network needed
 ```
 
 Stub engines and mocked subprocess throughout. Live smoke before pushing: `status`, file `transcribe`, `start` then `stop --print`, overlay reaps cleanly.

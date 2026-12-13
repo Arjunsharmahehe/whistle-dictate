@@ -31,6 +31,10 @@ DEFAULTS = {
     "mic": None,               # None = system default; else sounddevice index or name substring
     "sensitivity": 1.0,        # spectrum gate: >1 opens easier, <1 stricter (0.3..3)
     "overlay": True,           # true = auto card (gtk on Linux); false/"noop" = headless
+    "cleanup": False,          # opt-in Unfiller filler/false-start cleanup
+    "cleanup_model": None,     # ONNX dir; None = sibling ../unfiller checkout
+    "cleanup_profile": "safe", # safe | strict
+    "cleanup_tokenizer": "pruned",  # pruned = low memory; full = original tokenizer
     "groq_api_key": None,      # or GROQ_API_KEY env; https://console.groq.com/keys
     "groq_model": "whisper-large-v3-turbo",  # or "whisper-large-v3" (best accuracy)
     "groq_base_url": "https://api.groq.com/openai/v1",
@@ -96,6 +100,33 @@ def _validate(cfg: dict, path) -> None:
     if not ac and cfg.get("transcriber") == "groq":
         print(f"whistle-dictate: transcriber = \"groq\" ignored: allow_cloud = false "
               f"in {path}; using local whistle", file=sys.stderr, flush=True)
+    # Opt-in transcript cleanup. A bad value fails closed (raw transcript),
+    # because a typo must never enable a model the user did not ask for.
+    cl = cfg.get("cleanup", False)
+    if not isinstance(cl, bool):
+        print(f"whistle-dictate: cleanup must be true/false in {path}; using false",
+              file=sys.stderr, flush=True)
+        cl = False
+    cfg["cleanup"] = cl
+    cm = cfg.get("cleanup_model")
+    if cm is not None and (not isinstance(cm, str) or not cm.strip()):
+        print(f"whistle-dictate: cleanup_model must be a path string in {path}; using auto-detect",
+              file=sys.stderr, flush=True)
+        cm = None
+    cfg["cleanup_model"] = cm.strip() if isinstance(cm, str) else None
+    cp = cfg.get("cleanup_profile", "safe")
+    if not isinstance(cp, str) or cp not in {"safe", "strict"}:
+        print(f"whistle-dictate: cleanup_profile must be safe or strict in {path}; using safe",
+              file=sys.stderr, flush=True)
+        cp = "safe"
+    cfg["cleanup_profile"] = cp
+    ct = cfg.get("cleanup_tokenizer", "pruned")
+    if not isinstance(ct, str) or ct not in {"pruned", "full"}:
+        print(f"whistle-dictate: cleanup_tokenizer must be pruned or full in {path}; using pruned",
+              file=sys.stderr, flush=True)
+        ct = "pruned"
+    cfg["cleanup_tokenizer"] = ct
+
     # Groq cloud settings: coerce, never print the key itself.
     gm = cfg.get("groq_model")
     if gm is not None and (not isinstance(gm, str) or not gm.strip()):
@@ -124,6 +155,28 @@ def _validate(cfg: dict, path) -> None:
             print(f"whistle-dictate: groq_api_key must be a string in {path}; using env",
                   file=sys.stderr, flush=True)
             cfg["groq_api_key"] = None
+
+
+def cleanup_enabled(cfg: dict) -> bool:
+    """Opt-in transcript cleanup. Non-bool values fail closed."""
+    v = (cfg or {}).get("cleanup", False)
+    return v if isinstance(v, bool) else False
+
+
+def cleanup_model(cfg: dict) -> str | None:
+    """Configured ONNX model dir, or None for sibling-checkout auto-detect."""
+    v = (cfg or {}).get("cleanup_model")
+    return v.strip() if isinstance(v, str) and v.strip() else None
+
+
+def cleanup_profile(cfg: dict) -> str:
+    v = (cfg or {}).get("cleanup_profile", "safe")
+    return v if v in {"safe", "strict"} else "safe"
+
+
+def cleanup_tokenizer(cfg: dict) -> str:
+    v = (cfg or {}).get("cleanup_tokenizer", "pruned")
+    return v if v in {"pruned", "full"} else "pruned"
 
 
 def sample_rate(cfg: dict) -> int:
@@ -231,5 +284,9 @@ def ensure_dirs() -> tuple[Path, Path, Path]:
             '# mic = null  # pin input: sounddevice index or name substring (see `whistle-dictate devices`)\n'
             '# sensitivity = 1.0  # spectrum gate strictness for noisy rooms\n'
             '# overlay = true  # floating card (gtk on Linux); false = headless\n'
+            '# cleanup = false  # opt-in Unfiller filter before pasting\n'
+            '# cleanup_model = null  # ONNX dir; null = sibling ../unfiller checkout\n'
+            '# cleanup_profile = "safe"  # safe | strict\n'
+            '# cleanup_tokenizer = "pruned"  # pruned = low memory; full = original tokenizer\n'
         )
     return c, d, s

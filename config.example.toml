@@ -15,3 +15,9 @@
 # mic = null  # pin input: sounddevice index or name substring (see `whistle-dictate devices`)
 # sensitivity = 1.0  # spectrum gate strictness for noisy rooms, 0.3..3.0
 # overlay = true  # floating card (gtk on Linux); false = headless
+# Opt-in Unfiller cleanup between transcription and paste.
+# Deletion-only: removes fillers/repetitions/false starts, never rewrites.
+# cleanup = false
+# cleanup_model = "/home/you/Projects/unfiller/models/minilm-prompt-v1/onnx"
+# cleanup_profile = "safe"  # safe | strict
+# cleanup_tokenizer = "pruned"  # pruned = ~100 MB RSS; full = higher quality

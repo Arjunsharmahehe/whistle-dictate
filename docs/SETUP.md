@@ -73,7 +73,41 @@ uv tool install -e .
 Test: focus any text field, press the hotkey, speak, press again — words appear
 at the cursor and the glass card fades. Errors/silence get a short card instead.
 
-## 6. Headless (optional)
+## 6. Filler cleanup (optional)
+
+This needs a local Unfiller checkout with an ONNX export. Clone/build it next to
+`whistle-dictate` (or point `cleanup_model` at the export):
+
+```bash
+cd ..
+ls unfiller/models/minilm-prompt-v1/onnx/runtime.json   # must exist
+cd whistle-dictate
+uv sync --extra cleanup
+```
+
+Add to `~/.config/whistle-dictate/config.toml`:
+
+```toml
+cleanup = true
+# cleanup_model = "/absolute/path/to/unfiller/models/minilm-prompt-v1/onnx"
+cleanup_profile = "safe"
+cleanup_tokenizer = "pruned"
+```
+
+Then:
+
+```bash
+uv run whistle-dictate warm
+# expected: whistle ready ... plus
+# unfiller cleanup ready (safe, /.../minilm-prompt-v1/onnx)
+```
+
+Speak `um so I want you to add a login form, like, with email and password` and
+the pasted text should drop the fillers without rewriting the instruction. If
+the cleaner cannot load, the raw transcript is pasted and the warning explains
+why.
+
+## 7. Headless (optional)
 
 No card, still pastes (saves ~65 MB transient):
 

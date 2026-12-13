@@ -7,7 +7,8 @@ platform — factories pick implementations from config + `platform.py` probes.
 hotkey → cli.start → session.spawn_worker + overlays.spawn
   → worker: audio_sources.record + transcribers.preload (parallel)
   → stop file → transcribers.transcribe → pipeline.complete
-    → history.append → paste_backends.paste → notifiers.notify
+    → cleanup (opt-in Unfiller ONNX) → history.append
+    → paste_backends.paste → notifiers.notify
   → state.write(DISMISS|DONE|ERROR) → overlays.reap
 ```
 
@@ -17,7 +18,8 @@ hotkey → cli.start → session.spawn_worker + overlays.spawn
 |---|---|---|
 | `session.py` | pidfiles, spawn/stop/wait/reap/cancel | parse args, print |
 | `state.py` | `rec.osd.json` schema, paths, `safe_unlink` | spawn processes |
-| `pipeline.py` | transcribe→history→paste decisions | touch mic/model/Hyprland |
+| `pipeline.py` | transcribe→cleanup→history→paste decisions | touch mic/model/Hyprland |
+| `cleanup.py` | opt-in Unfiller ONNX adapter (fail-open) | import onnxruntime at module import |
 | `config.py` | XDG paths, defaults, validation, accessors | import heavy deps |
 | `platform.py` | stdlib OS/desktop/capability probes | import numpy/gi/cactus |
 | `transcribers/` | `Transcriber` protocol + `auto`/`whistle`/`groq` impls + factory | — |
@@ -34,6 +36,8 @@ hotkey → cli.start → session.spawn_worker + overlays.spawn
 
 - `TranscriptionResult(text, language, words?, ttft_ms?, decode_tps?, extra?)` —
   engines return it (or a legacy `{"text", ...}` dict, coerced by the pipeline).
+- `CleanupResult(text, applied, language?, reason?)` — optional Unfiller filter
+  outcome; failures keep the raw transcript and set `reason`.
 - `PasteResult(method, delivered, detail)` — `delivered` means text is in the
   focused app; `clipboard-only` means clipboard set but keystroke not delivered.
 - `rec.osd.json` — `{"phase", "elapsed", "spec"[24], "peak", "text", "reason"}`,
@@ -49,5 +53,7 @@ hotkey → cli.start → session.spawn_worker + overlays.spawn
   happen inside methods so `import whistle_dictate` works anywhere.
 - `notify()` / `state.write()` / `safe_unlink()` never raise — UI and cleanup
   must not kill a dictation.
-- Tests inject fakes (`engine=`, `remember=`, `paste=`); no real model, mic,
-  or subprocess in the suite.
+- Tests inject fakes (`engine=`, `cleanup=`, `remember=`, `paste=`); no real
+  model, mic, or subprocess in the suite.
+- The cleanup backend is optional and lazy: `cleanup = false` means no
+  onnxruntime import, no model load and no new process.

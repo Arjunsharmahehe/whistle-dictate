@@ -25,6 +25,7 @@ from . import state
 from . import worker
 from . import overlays as _overlays
 from . import notifiers as _notifiers
+from . import cleanup as _cleanup
 
 
 def _notify(cfg: dict | None, msg: str) -> None:
@@ -72,7 +73,19 @@ def format_result(result: dict, *, paste: bool, print_text: bool) -> str:
     msg = f"pasted via {result.get('method')}: {result['text']}"
     if "delivered" in result and not result.get("delivered"):
         msg += " (keystroke not delivered — press Ctrl+V)"
+    cleanup_error = (result.get("cleanup") or {}).get("error")
+    if cleanup_error:
+        msg += f" (cleanup skipped: {cleanup_error})"
     return msg
+
+
+def _load_cleaner(cfg: dict):
+    """Opt-in cleaner; None when disabled. Never raises."""
+    try:
+        return _cleanup.get_cleaner(cfg)
+    except Exception as e:
+        print(f"cleanup unavailable: {e}", file=sys.stderr, flush=True)
+        return None
 
 
 def _finish(paste: bool, print_text: bool) -> int:
@@ -118,6 +131,20 @@ def cmd_cancel(args) -> int:
     return 0
 
 
+def _warm_cleanup(cfg: dict) -> int:
+    """Preload the opt-in cleaner. 0 when off/ready, 1 when misconfigured."""
+    if not _cleanup.cleanup_enabled(cfg):
+        return 0
+    try:
+        cleaner = _cleanup.get_cleaner(cfg)
+        print(f"unfiller cleanup ready ({cleaner.profile}, {cleaner.model_dir})",
+              flush=True)
+        return 0
+    except Exception as e:
+        print(f"cleanup warm failed: {e}", file=sys.stderr, flush=True)
+        return 1
+
+
 def cmd_warm(args) -> int:
     """Pre-download + load the transcriber so the first dictation is instant."""
     ensure_dirs()
@@ -133,7 +160,7 @@ def cmd_warm(args) -> int:
             return 1
         print("whistle ready (16.9 MB, resident in this process only) — "
               "cloud disabled (allow_cloud = false), local-only", flush=True)
-        return 0
+        return _warm_cleanup(cfg)
     name = transcriber_name(cfg)
     try:
         if name == "auto":
@@ -145,7 +172,7 @@ def cmd_warm(args) -> int:
             if not key:
                 print(f"{local_msg} — no Groq key, local-only "
                       f"(set GROQ_API_KEY for cloud accuracy)", flush=True)
-                return 0
+                return _warm_cleanup(cfg)
             online = _net.is_online(
                 timeout=_config.online_check_timeout(cfg))
             if online:
@@ -153,7 +180,7 @@ def cmd_warm(args) -> int:
                       flush=True)
             else:
                 print(f"{local_msg} — offline, local fallback hot", flush=True)
-            return 0
+            return _warm_cleanup(cfg)
         get_transcriber({**cfg, "transcriber": name})
     except Exception as e:
         print(f"warm failed: {e}", file=sys.stderr, flush=True)
@@ -163,7 +190,7 @@ def cmd_warm(args) -> int:
         print(f"groq ready ({_c.groq_model(cfg)})", flush=True)
     else:
         print("whistle ready (16.9 MB, resident in this process only)", flush=True)
-    return 0
+    return _warm_cleanup(cfg)
 
 
 def cmd_listen(args) -> int:
@@ -179,7 +206,8 @@ def cmd_listen(args) -> int:
     samples = audio.record_blocking(duration_s=args.duration, sample_rate=sr)
     res = complete(samples, sample_rate=sr, cfg=cfg,
                    engine=get_transcriber({**cfg, "transcriber": transcriber_name(cfg)}),
-                   remember=hist.append, paste=get_paste_backend(cfg).paste)
+                   remember=hist.append, paste=get_paste_backend(cfg).paste,
+                   cleanup=_load_cleaner(cfg))
     if not res.get("ok"):
         print(format_result(res, paste=False, print_text=True), flush=True)
         return 1
@@ -206,6 +234,16 @@ def cmd_transcribe(args) -> int:
     res = transcribe_audio(samples, language=lang, keywords=cfg.get("keywords") or None,
                            word_timestamps=args.words,
                            cfg={**cfg, "transcriber": transcriber_name(cfg)})
+    if res.get("text"):
+        cleaner = _load_cleaner(cfg)
+        if cleaner is not None:
+            try:
+                outcome = cleaner.clean(res["text"], res.get("language") or lang)
+            except Exception as e:  # fail open: the raw transcript still prints
+                res["cleanup"] = {"applied": False, "error": str(e)}
+            else:
+                res["text"] = outcome.text
+                res["cleanup"] = outcome.as_dict()
     if args.json:
         print(json.dumps(res, ensure_ascii=False))
     else:
@@ -273,6 +311,7 @@ def cmd_status(args) -> int:
             "wtype": _platform.have("wtype"), "wl-copy": _platform.have("wl-copy"),
             "hyprctl": _platform.have("hyprctl"), "method": paste_method(cfg),
         },
+        "cleanup": _cleanup.cleanup_status(cfg),
     }
     print(json.dumps(st, indent=2 if not args.json else None, ensure_ascii=False))
     return 0

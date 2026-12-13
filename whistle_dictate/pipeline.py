@@ -1,17 +1,19 @@
 """Dictation pipeline: samples in, result out.
 
-This is the record→transcribe→history→paste decision chain that used to live
-inline in `cmd__record`, wired directly to the `get_whistle()` global, the
-real `paste_text`, and real history. Nothing here touches the mic, the model,
-or Hyprland: every side effect arrives as an injected callable, so the whole
-flow — including every discard and fallback path — runs in tests with a stub
-engine in milliseconds.
+This is the record→transcribe→cleanup→history→paste decision chain that used
+to live inline in `cmd__record`, wired directly to the `get_whistle()` global,
+the real `paste_text`, and real history. Nothing here touches the mic, the
+model, or Hyprland: every side effect arrives as an injected callable, so the
+whole flow — including every discard and fallback path — runs in tests with a
+stub engine in milliseconds.
 
 Conventions:
 - `engine`: a `Transcriber` (see `transcribers/base.py`) or anything with
   `.transcribe(samples, language, keywords)` returning either a
   `TranscriptionResult` or the legacy `{"text", "language", ...}` dict
   (a `WhistleTranscriber`, or a stub in tests).
+- `cleanup(text, language)`: optional text filter returning a string or a
+  `CleanupResult` (real: `cleanup.UnfillerCleaner`). Failures keep raw text.
 - `remember(entry)`: records one history entry (real: `history.append`).
 - `paste(text, method)`: returns a `PasteResult` (real: `paste.paste_text`,
   or `paste_backends.paste_with`).
@@ -75,19 +77,55 @@ def transcribe_samples(samples, *, sample_rate: int, cfg: dict, engine) -> dict:
             "fallback_error": extra.get("fallback_error")}
 
 
+def _apply_cleanup(cleanup, text: str, language: str | None) -> tuple[str, dict | None]:
+    """Apply the opt-in cleaner, failing open to the raw transcript."""
+    if cleanup is None:
+        return text, None
+    try:
+        function = getattr(cleanup, "clean", cleanup)
+        outcome = function(text, language)
+    except Exception as error:
+        return text, {"applied": False, "error": str(error)}
+    if isinstance(outcome, str):
+        cleaned = outcome
+        info = {"applied": cleaned != text}
+    elif hasattr(outcome, "text"):
+        cleaned = outcome.text
+        info = outcome.as_dict() if hasattr(outcome, "as_dict") else {
+            "applied": cleaned != text}
+    else:
+        return text, {"applied": False, "error": "cleanup returned no text"}
+    if not cleaned.strip():
+        return text, {**info, "applied": False, "reason": "empty cleanup result"}
+    return cleaned, info
+
+
 def complete(samples, *, sample_rate: int, cfg: dict, engine,
-             remember, paste) -> dict:
-    """Full chain: transcribe → history → paste. Side effects only via seams."""
+             remember, paste, cleanup=None) -> dict:
+    """Full chain: transcribe → cleanup → history → paste.
+
+    ``cleanup`` is an optional ``callable(text, language)``. It runs after the
+    transcriber and before history/paste, so the raw transcript is never what
+    gets typed. A cleanup failure keeps the raw text and is reported in the
+    result; it never blocks a dictation.
+    """
     res = transcribe_samples(samples, sample_rate=sample_rate, cfg=cfg,
                              engine=engine)
     if not res.get("ok"):
         return res
-    remember({"text": res["text"], "language": res.get("language"),
-              "duration_s": res.get("duration_s"),
-              "ttft_ms": res.get("ttft_ms"),
-              "decode_tps": res.get("decode_tps"),
-              "engine": res.get("engine")})
-    pr = paste(res["text"], _paste_method(cfg))
-    return {"ok": True, "text": res["text"], "method": pr.method,
-            "delivered": pr.delivered, "language": res.get("language"),
-            "engine": res.get("engine"), "fallback": res.get("fallback", False)}
+    text, cleanup_info = _apply_cleanup(cleanup, res["text"], res.get("language"))
+    entry = {"text": text, "language": res.get("language"),
+             "duration_s": res.get("duration_s"),
+             "ttft_ms": res.get("ttft_ms"),
+             "decode_tps": res.get("decode_tps"),
+             "engine": res.get("engine")}
+    if cleanup_info is not None:
+        entry["cleanup"] = cleanup_info
+    remember(entry)
+    pr = paste(text, _paste_method(cfg))
+    result = {"ok": True, "text": text, "method": pr.method,
+              "delivered": pr.delivered, "language": res.get("language"),
+              "engine": res.get("engine"), "fallback": res.get("fallback", False)}
+    if cleanup_info is not None:
+        result["cleanup"] = cleanup_info
+    return result

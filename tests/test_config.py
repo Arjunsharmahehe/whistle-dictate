@@ -101,6 +101,38 @@ class ConfigTest(unittest.TestCase):
         self.assertIn("allow_cloud must be true/false", err)
         self.assertFalse(cfg["allow_cloud"])
 
+    def test_cleanup_defaults_off(self):
+        cfg, err = self._load()
+        self.assertEqual(err, "")
+        self.assertFalse(cfg["cleanup"])
+        self.assertIsNone(cfg["cleanup_model"])
+        self.assertEqual(cfg["cleanup_profile"], "safe")
+        self.assertEqual(cfg["cleanup_tokenizer"], "pruned")
+
+    def test_cleanup_roundtrip_and_accessors(self):
+        from whistle_dictate import config
+        self._write('cleanup = true\ncleanup_model = "/tmp/model"\n'
+                    'cleanup_profile = "strict"\ncleanup_tokenizer = "full"\n')
+        cfg, err = self._load()
+        self.assertEqual(err, "")
+        self.assertTrue(config.cleanup_enabled(cfg))
+        self.assertEqual(config.cleanup_model(cfg), "/tmp/model")
+        self.assertEqual(config.cleanup_profile(cfg), "strict")
+        self.assertEqual(config.cleanup_tokenizer(cfg), "full")
+
+    def test_bad_cleanup_fails_closed(self):
+        from whistle_dictate import config
+        self._write('cleanup = "yes"\ncleanup_profile = "loose"\n'
+                    'cleanup_tokenizer = "huge"\ncleanup_model = 42\n')
+        cfg, err = self._load()
+        self.assertIn("cleanup must be true/false", err)
+        self.assertIn("cleanup_profile", err)
+        self.assertIn("cleanup_tokenizer", err)
+        self.assertFalse(config.cleanup_enabled(cfg))
+        self.assertIsNone(config.cleanup_model(cfg))
+        self.assertEqual(config.cleanup_profile(cfg), "safe")
+        self.assertEqual(config.cleanup_tokenizer(cfg), "pruned")
+
     def test_groq_transcriber_ignored_when_cloud_disabled(self):
         self._write('allow_cloud = false\ntranscriber = "groq"\n')
         cfg, err = self._load()

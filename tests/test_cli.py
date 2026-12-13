@@ -31,12 +31,34 @@ class FormatResultTest(unittest.TestCase):
                           paste=True, print_text=False),
             "pasted via wtype: hi")
 
+    def test_cleanup_error_is_reported(self):
+        msg = format_result({"ok": True, "text": "raw", "method": "wtype",
+                             "delivered": True,
+                             "cleanup": {"applied": False, "error": "boom"}},
+                            paste=True, print_text=False)
+        self.assertIn("cleanup skipped: boom", msg)
+
     def test_undelivered_flagged(self):
         msg = format_result({"ok": True, "text": "hi", "method": "clipboard-only",
                              "delivered": False},
                             paste=True, print_text=False)
         self.assertIn("pasted via clipboard-only: hi", msg)
         self.assertIn("Ctrl+V", msg)
+
+
+class CleanupSwitchTest(unittest.TestCase):
+    def test_status_reports_cleanup_off_by_default(self):
+        from whistle_dictate import cli
+        cfg = {"allow_cloud": False, "transcriber": "auto", "cleanup": False}
+        out = io.StringIO()
+        with patch.object(cli, "load_config", return_value=cfg), \
+             patch.object(cli.session, "is_recording", return_value=None), \
+             redirect_stdout(out):
+            rc = cli.cmd_status(argparse.Namespace(json=True))
+        self.assertEqual(rc, 0)
+        st = json.loads(out.getvalue())
+        self.assertEqual(st["cleanup"]["enabled"], False)
+        self.assertIsNone(st["cleanup"]["model"])
 
 
 class CloudSwitchTest(unittest.TestCase):
@@ -59,6 +81,8 @@ class CloudSwitchTest(unittest.TestCase):
         self.assertFalse(st["groq"]["allowed"])
         self.assertEqual(st["groq"]["effective"], "whistle")
         self.assertEqual(st["backends"]["transcriber_effective"], "whistle")
+        self.assertFalse(st["cleanup"]["enabled"])
+        self.assertIsNone(st["cleanup"]["model"])
 
     def test_warm_does_not_probe_when_cloud_disabled(self):
         from whistle_dictate import cli

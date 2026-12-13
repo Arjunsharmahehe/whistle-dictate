@@ -16,7 +16,8 @@ import json
 import time
 
 from .config import ensure_dirs, load_config, sample_rate, sensitivity as _sensitivity
-from .config import audio_source_name, notifier_name, transcriber_name
+from .config import audio_source_name, cleanup_enabled, notifier_name, transcriber_name
+from .cleanup import get_cleaner
 from . import history as _hist
 from . import pipeline as _pipeline
 from . import state
@@ -101,6 +102,21 @@ def cmd__record(args) -> int:
 
     loader = threading.Thread(target=_load, daemon=True)
     loader.start()
+
+    # Unfiller is opt-in and loads in parallel with the transcriber, while the
+    # user is still speaking. A failure is reported but never blocks a paste.
+    cleanup_loaded: dict = {}
+
+    def _load_cleanup():
+        try:
+            cleanup_loaded["cleaner"] = get_cleaner(cfg)
+        except Exception as e:
+            cleanup_loaded["err"] = e
+
+    cleanup_loader = None
+    if cleanup_enabled(cfg):
+        cleanup_loader = threading.Thread(target=_load_cleanup, daemon=True)
+        cleanup_loader.start()
     # Live spectrum feed for the overlay (20 Hz); overlay lerps to 60fps.
     # Spectrum holds the adaptive noise floor, so one instance per session.
     import numpy as np
@@ -133,6 +149,11 @@ def cmd__record(args) -> int:
     except Exception:
         pass
     loader.join(timeout=120)
+    if cleanup_loader is not None:
+        # Cleanup is optional: never hold the transcript for a slow model.
+        cleanup_loader.join(timeout=15)
+        if cleanup_loader.is_alive():
+            cleanup_loaded["err"] = RuntimeError("cleanup model load timed out")
 
     try:
         if not frames:
@@ -153,7 +174,13 @@ def cmd__record(args) -> int:
                 engine = loaded.get("w") or _get({**cfg, "transcriber": transcriber_name(cfg)})
                 result = _pipeline.complete(
                     samples, sample_rate=sr, cfg=cfg, engine=engine,
-                    remember=_hist.append, paste=paste_backend.paste)
+                    remember=_hist.append, paste=paste_backend.paste,
+                    cleanup=cleanup_loaded.get("cleaner"))
+                if "err" in cleanup_loaded:
+                    result["cleanup"] = {
+                        "applied": False,
+                        "error": str(cleanup_loaded["err"]),
+                    }
                 if result.get("ok"):
                     if result.get("delivered"):
                         # success: no card — the pasted text is the confirmation

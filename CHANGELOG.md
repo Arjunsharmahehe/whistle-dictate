@@ -4,6 +4,9 @@ All notable changes to whistle-dictate. Format follows Keep a Changelog; version
 
 ## [Unreleased]
 
+- Opt-in `cleanup = true` filter: Unfiller deletion-only tagger runs between the speech-to-text result and paste. Fails open to the raw transcript. Local ONNX int8, no torch/transformers at runtime
+- Config: `cleanup`, `cleanup_model`, `cleanup_profile` (`safe`/`strict`), `cleanup_tokenizer` (`pruned`/`full`); `status` reports the resolved setup; `warm` preloads it
+
 - `transcriber = "auto"` (new default): Groq Whisper cloud (`whisper-large-v3-turbo`) when `allow_cloud = true`, online, and a `GROQ_API_KEY` is set; local Whistle fallback otherwise. Any cloud failure (timeout, HTTP error, empty transcript) falls back to local
 - `allow_cloud` (default `false`, privacy-first): local Whistle only, no Groq request and no connectivity probe; set `true` to opt into the cloud. Fails closed on a non-boolean value
 - New `groq` (cloud-only) and `whistle` (local-only) transcribers; `get_whistle()` stays local-only for back-compat

@@ -85,6 +85,96 @@ class PipelineTest(unittest.TestCase):
         self.assertFalse(res["delivered"])
         self.assertEqual(res["method"], "clipboard-only")
 
+    def test_cleanup_runs_before_history_and_paste(self):
+        remembered, pasted = [], []
+
+        def cleaner(text, language):
+            self.assertEqual(text, "um hello world")
+            self.assertEqual(language, "en")
+            return "hello world"
+
+        res = pipeline.complete(
+            [0.1] * 32000, sample_rate=16000, cfg=_cfg(),
+            engine=StubEngine(text="um hello world"),
+            remember=remembered.append,
+            paste=lambda t, m: pasted.append((t, m)) or PasteResult("wtype", True),
+            cleanup=cleaner)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["text"], "hello world")
+        self.assertTrue(res["cleanup"]["applied"])
+        self.assertEqual(remembered[0]["text"], "hello world")
+        self.assertEqual(remembered[0]["cleanup"]["applied"], True)
+        self.assertEqual(pasted, [("hello world", "auto")])
+
+    def test_cleaner_object_uses_clean_method(self):
+        class Cleaner:
+            def clean(self, text, language):
+                return "hello"
+
+        res = pipeline.complete(
+            [0.1] * 32000, sample_rate=16000, cfg=_cfg(),
+            engine=StubEngine(text="um hello"),
+            remember=lambda e: None,
+            paste=lambda t, m: PasteResult("wtype", True),
+            cleanup=Cleaner())
+        self.assertEqual(res["text"], "hello")
+        self.assertTrue(res["cleanup"]["applied"])
+
+    def test_cleanup_not_called_without_a_transcript(self):
+        calls = []
+
+        def cleaner(text, language):
+            calls.append(text)
+            return text
+
+        res = pipeline.complete(
+            [0.1] * 32000, sample_rate=16000, cfg=_cfg(),
+            engine=StubEngine(text="   "),
+            remember=lambda e: None,
+            paste=lambda t, m: PasteResult("wtype", True),
+            cleanup=cleaner)
+        self.assertFalse(res["ok"])
+        self.assertEqual(calls, [])
+
+    def test_cleanup_failure_falls_back_to_raw_and_pastes(self):
+        remembered, pasted = [], []
+
+        def broken(text, language):
+            raise RuntimeError("model exploded")
+
+        res = pipeline.complete(
+            [0.1] * 32000, sample_rate=16000, cfg=_cfg(),
+            engine=StubEngine(text="raw words"),
+            remember=remembered.append,
+            paste=lambda t, m: pasted.append((t, m)) or PasteResult("wtype", True),
+            cleanup=broken)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["text"], "raw words")
+        self.assertFalse(res["cleanup"]["applied"])
+        self.assertIn("model exploded", res["cleanup"]["error"])
+        self.assertEqual(pasted, [("raw words", "auto")])
+
+    def test_cleanup_result_object_is_coerced(self):
+        from whistle_dictate.cleanup import CleanupResult
+        res = pipeline.complete(
+            [0.1] * 32000, sample_rate=16000, cfg=_cfg(),
+            engine=StubEngine(text="um hi"),
+            remember=lambda e: None,
+            paste=lambda t, m: PasteResult("wtype", True),
+            cleanup=lambda text, language: CleanupResult("hi", True, "en"))
+        self.assertEqual(res["text"], "hi")
+        self.assertEqual(res["cleanup"], {"applied": True, "language": "en"})
+
+    def test_cleanup_empty_result_keeps_raw(self):
+        res = pipeline.complete(
+            [0.1] * 32000, sample_rate=16000, cfg=_cfg(),
+            engine=StubEngine(text="keep me"),
+            remember=lambda e: None,
+            paste=lambda t, m: PasteResult("wtype", True),
+            cleanup=lambda text, language: "   ")
+        self.assertEqual(res["text"], "keep me")
+        self.assertFalse(res["cleanup"]["applied"])
+        self.assertIn("empty", res["cleanup"]["reason"])
 
     def test_constructors(self):
         from whistle_dictate import pipeline as p
