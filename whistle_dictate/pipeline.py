@@ -78,7 +78,7 @@ def transcribe_samples(samples, *, sample_rate: int, cfg: dict, engine) -> dict:
 
 
 def _apply_cleanup(cleanup, text: str, language: str | None) -> tuple[str, dict | None]:
-    """Apply the opt-in cleaner, failing open to the raw transcript."""
+    """Apply the built-in cleaner, failing open to the raw transcript."""
     if cleanup is None:
         return text, None
     try:

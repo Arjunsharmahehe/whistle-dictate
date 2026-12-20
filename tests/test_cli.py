@@ -47,7 +47,20 @@ class FormatResultTest(unittest.TestCase):
 
 
 class CleanupSwitchTest(unittest.TestCase):
-    def test_status_reports_cleanup_off_by_default(self):
+    def test_status_reports_cleanup_on_by_default(self):
+        from whistle_dictate import cli, cleanup
+        cfg = {"allow_cloud": False, "transcriber": "auto"}
+        out = io.StringIO()
+        with patch.object(cli, "load_config", return_value=cfg), \
+             patch.object(cli.session, "is_recording", return_value=None), \
+             redirect_stdout(out):
+            rc = cli.cmd_status(argparse.Namespace(json=True))
+        self.assertEqual(rc, 0)
+        st = json.loads(out.getvalue())
+        self.assertTrue(st["cleanup"]["enabled"])
+        self.assertEqual(st["cleanup"]["model"], str(cleanup.BUNDLED_MODEL))
+
+    def test_status_reports_cleanup_disabled_in_config(self):
         from whistle_dictate import cli
         cfg = {"allow_cloud": False, "transcriber": "auto", "cleanup": False}
         out = io.StringIO()
@@ -57,7 +70,7 @@ class CleanupSwitchTest(unittest.TestCase):
             rc = cli.cmd_status(argparse.Namespace(json=True))
         self.assertEqual(rc, 0)
         st = json.loads(out.getvalue())
-        self.assertEqual(st["cleanup"]["enabled"], False)
+        self.assertFalse(st["cleanup"]["enabled"])
         self.assertIsNone(st["cleanup"]["model"])
 
 
@@ -66,7 +79,7 @@ class CloudSwitchTest(unittest.TestCase):
 
     def test_status_does_not_probe_when_cloud_disabled(self):
         from whistle_dictate import cli
-        cfg = {"allow_cloud": False, "transcriber": "auto"}
+        cfg = {"allow_cloud": False, "transcriber": "auto", "cleanup": False}
         out = io.StringIO()
         with patch.object(cli, "load_config", return_value=cfg), \
              patch.object(cli.session, "is_recording", return_value=None), \
@@ -86,7 +99,7 @@ class CloudSwitchTest(unittest.TestCase):
 
     def test_warm_does_not_probe_when_cloud_disabled(self):
         from whistle_dictate import cli
-        cfg = {"allow_cloud": False, "transcriber": "auto"}
+        cfg = {"allow_cloud": False, "transcriber": "auto", "cleanup": False}
         out = io.StringIO()
         with patch.object(cli, "load_config", return_value=cfg), \
              patch.object(cli, "ensure_dirs"), \

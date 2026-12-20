@@ -807,19 +807,15 @@ wheels = [
 
 [[package]]
 name = "whistle-dictate"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "cactus-compute", extra = ["mic"] },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "onnxruntime" },
     { name = "sounddevice" },
     { name = "soundfile" },
-]
-
-[package.optional-dependencies]
-cleanup = [
-    { name = "onnxruntime" },
     { name = "tokenizers" },
 ]
 
@@ -827,9 +823,8 @@ cleanup = [
 requires-dist = [
     { name = "cactus-compute", extras = ["mic"], specifier = ">=4.0" },
     { name = "numpy", specifier = ">=1.24" },
-    { name = "onnxruntime", marker = "extra == 'cleanup'", specifier = ">=1.20" },
+    { name = "onnxruntime", specifier = ">=1.20" },
     { name = "sounddevice", specifier = ">=0.5" },
     { name = "soundfile", specifier = ">=0.12" },
-    { name = "tokenizers", marker = "extra == 'cleanup'", specifier = ">=0.20" },
+    { name = "tokenizers", specifier = ">=0.20" },
 ]
-provides-extras = ["cleanup"]

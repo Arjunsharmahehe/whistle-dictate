@@ -1,32 +1,31 @@
-"""Opt-in Unfiller cleanup between transcription and paste.
+"""Built-in Unfiller cleanup between transcription and paste.
 
 Unfiller is a deletion-only disfluency tagger: it marks filler, repetition,
 false-start and correction spans, then renders the surviving words. It never
-rewrites or reorders text. This adapter loads the exported ONNX int8 encoder
-plus its NumPy CRF decoder lazily, so a normal whistle-dictate install does not
-import torch, transformers or onnxruntime.
+rewrites or reorders text. The runtime and pruned ONNX int8 model are bundled
+with whistle-dictate and load lazily, so startup does not import torch,
+transformers or onnxruntime.
 
-Enable it with ``cleanup = true`` in config.toml. The default model path is the
-sibling checkout at ``../unfiller/models/minilm-prompt-v1/onnx``; override with
-``cleanup_model`` or ``UNFILLER_ONNX_DIR``.
+Cleanup is enabled by default; set ``cleanup = false`` in config.toml to
+disable it. Override the bundled model with ``cleanup_model`` or
+``UNFILLER_ONNX_DIR``.
 """
 from __future__ import annotations
 
 import importlib
 import importlib.util
 import os
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import config
 
 SUPPORTED_LANGUAGES = frozenset({"en", "de", "fr", "hi"})
-DEFAULT_MODEL = Path("models/minilm-prompt-v1/onnx")
+BUNDLED_MODEL = Path(__file__).resolve().parent / "models" / "unfiller"
 
 
 class CleanupUnavailable(RuntimeError):
-    """The opt-in cleaner is enabled but its runtime/model is missing."""
+    """The cleaner is enabled but its bundled runtime or model is missing."""
 
 
 @dataclass(frozen=True)
@@ -56,20 +55,7 @@ def _candidate_model_dirs(cfg: dict) -> list[Path]:
     env = os.environ.get("UNFILLER_ONNX_DIR", "").strip()
     if env:
         return [_expand(env)]
-    here = Path(__file__).resolve()
-    roots = [
-        here.parents[2],  # Projects/personal when checked out as a sibling repo
-        here.parents[1],
-        Path.cwd(),
-        Path.cwd().parent,
-        Path.home() / "Projects" / "personal",
-    ]
-    candidates: list[Path] = []
-    for root in roots:
-        candidate = (root / "unfiller" / DEFAULT_MODEL).resolve()
-        if candidate not in candidates:
-            candidates.append(candidate)
-    return candidates
+    return [BUNDLED_MODEL]
 
 
 def resolve_model_dir(cfg: dict) -> Path | None:
@@ -80,26 +66,22 @@ def resolve_model_dir(cfg: dict) -> Path | None:
     return None
 
 
-def _unfiller_module(model_dir: Path):
-    """Import unfiller from an installed package or the sibling checkout."""
+def _unfiller_module():
+    """Import the bundled Torch-free ONNX runtime lazily."""
     try:
-        return importlib.import_module("unfiller.onnx_runtime")
-    except ImportError:
-        pass
-    for parent in (model_dir, *model_dir.parents):
-        source = parent / "src" / "unfiller"
-        if (source / "onnx_runtime.py").is_file():
-            sys.path.insert(0, str(parent / "src"))
-            importlib.invalidate_caches()
-            return importlib.import_module("unfiller.onnx_runtime")
-    raise CleanupUnavailable(
-        "unfiller is not installed; set cleanup_model to an Unfiller ONNX "
-        "export or install the unfiller package"
-    )
+        return importlib.import_module(f"{__package__}._unfiller.onnx_runtime")
+    except ImportError as error:
+        raise CleanupUnavailable(
+            "bundled Unfiller runtime is missing; reinstall whistle-dictate"
+        ) from error
+
+
+def _has_module(name: str) -> bool:
+    return importlib.util.find_spec(name) is not None
 
 
 def _runtime_available() -> bool:
-    return importlib.util.find_spec("onnxruntime") is not None
+    return _has_module("onnxruntime") and _has_module("tokenizers")
 
 
 def _threads() -> int:
@@ -119,14 +101,22 @@ class UnfillerCleaner:
             )
         if not _runtime_available():
             raise CleanupUnavailable(
-                "cleanup is enabled but onnxruntime is not installed; run "
-                '`uv sync --extra cleanup` (or `pip install ".[cleanup]"`)'
+                "cleanup is enabled but its runtime dependencies are missing; "
+                "run `uv sync` (needs onnxruntime and tokenizers)"
             )
-        module = _unfiller_module(model_dir)
+        tokenizer = config.cleanup_tokenizer(cfg)
+        if (
+            tokenizer == "full"
+            and not (model_dir / "tokenizer" / "tokenizer.json").is_file()
+        ):
+            raise CleanupUnavailable(
+                "cleanup_tokenizer = 'full' needs a model directory with a "
+                "full tokenizer; the bundled model ships the pruned tokenizer"
+            )
+        module = _unfiller_module()
         if not hasattr(module, "OnnxTagger") or not hasattr(module, "clean_text"):
             raise CleanupUnavailable(
-                "the Unfiller checkout is too old for cleanup; update it or "
-                "reinstall the unfiller package"
+                "bundled Unfiller runtime is incomplete; reinstall whistle-dictate"
             )
         self.model_dir = model_dir
         self.profile = config.cleanup_profile(cfg)
@@ -134,7 +124,7 @@ class UnfillerCleaner:
         self._tagger = module.OnnxTagger(
             model_dir,
             threads=_threads(),
-            tokenizer=config.cleanup_tokenizer(cfg),
+            tokenizer=tokenizer,
         )
         self._clean_text = module.clean_text
 
@@ -163,7 +153,7 @@ def cleanup_enabled(cfg: dict) -> bool:
 
 
 def get_cleaner(cfg: dict) -> UnfillerCleaner | None:
-    """Build the opt-in cleaner, or None when ``cleanup`` is off."""
+    """Build the cleaner, or None when ``cleanup = false`` disables it."""
     if not config.cleanup_enabled(cfg):
         return None
     return UnfillerCleaner(cfg)
@@ -178,5 +168,7 @@ def cleanup_status(cfg: dict) -> dict:
         "model": str(model_dir) if model_dir else None,
         "profile": config.cleanup_profile(cfg),
         "tokenizer": config.cleanup_tokenizer(cfg),
-        "onnxruntime": _runtime_available(),
+        "onnxruntime": _has_module("onnxruntime"),
+        "tokenizers": _has_module("tokenizers"),
+        "runtime": _runtime_available(),
     }

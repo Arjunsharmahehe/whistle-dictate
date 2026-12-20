@@ -80,7 +80,7 @@ def format_result(result: dict, *, paste: bool, print_text: bool) -> str:
 
 
 def _load_cleaner(cfg: dict):
-    """Opt-in cleaner; None when disabled. Never raises."""
+    """Bundled cleaner; None when disabled. Never raises."""
     try:
         return _cleanup.get_cleaner(cfg)
     except Exception as e:
@@ -132,7 +132,7 @@ def cmd_cancel(args) -> int:
 
 
 def _warm_cleanup(cfg: dict) -> int:
-    """Preload the opt-in cleaner. 0 when off/ready, 1 when misconfigured."""
+    """Preload the built-in cleaner. 0 when off/ready, 1 when misconfigured."""
     if not _cleanup.cleanup_enabled(cfg):
         return 0
     try:

@@ -31,8 +31,8 @@ DEFAULTS = {
     "mic": None,               # None = system default; else sounddevice index or name substring
     "sensitivity": 1.0,        # spectrum gate: >1 opens easier, <1 stricter (0.3..3)
     "overlay": True,           # true = auto card (gtk on Linux); false/"noop" = headless
-    "cleanup": False,          # opt-in Unfiller filler/false-start cleanup
-    "cleanup_model": None,     # ONNX dir; None = sibling ../unfiller checkout
+    "cleanup": True,           # built-in Unfiller cleanup; false disables
+    "cleanup_model": None,     # ONNX dir override; None = bundled model
     "cleanup_profile": "safe", # safe | strict
     "cleanup_tokenizer": "pruned",  # pruned = low memory; full = original tokenizer
     "groq_api_key": None,      # or GROQ_API_KEY env; https://console.groq.com/keys
@@ -100,9 +100,9 @@ def _validate(cfg: dict, path) -> None:
     if not ac and cfg.get("transcriber") == "groq":
         print(f"whistle-dictate: transcriber = \"groq\" ignored: allow_cloud = false "
               f"in {path}; using local whistle", file=sys.stderr, flush=True)
-    # Opt-in transcript cleanup. A bad value fails closed (raw transcript),
-    # because a typo must never enable a model the user did not ask for.
-    cl = cfg.get("cleanup", False)
+    # Built-in transcript cleanup, enabled by default. A bad value fails
+    # closed (raw transcript) rather than enabling an unexpected mode.
+    cl = cfg.get("cleanup", True)
     if not isinstance(cl, bool):
         print(f"whistle-dictate: cleanup must be true/false in {path}; using false",
               file=sys.stderr, flush=True)
@@ -158,13 +158,13 @@ def _validate(cfg: dict, path) -> None:
 
 
 def cleanup_enabled(cfg: dict) -> bool:
-    """Opt-in transcript cleanup. Non-bool values fail closed."""
-    v = (cfg or {}).get("cleanup", False)
+    """Transcript cleanup (default on). Only explicit false disables it."""
+    v = (cfg or {}).get("cleanup", True)
     return v if isinstance(v, bool) else False
 
 
 def cleanup_model(cfg: dict) -> str | None:
-    """Configured ONNX model dir, or None for sibling-checkout auto-detect."""
+    """Configured ONNX model dir, or None to use the bundled model."""
     v = (cfg or {}).get("cleanup_model")
     return v.strip() if isinstance(v, str) and v.strip() else None
 
@@ -284,9 +284,9 @@ def ensure_dirs() -> tuple[Path, Path, Path]:
             '# mic = null  # pin input: sounddevice index or name substring (see `whistle-dictate devices`)\n'
             '# sensitivity = 1.0  # spectrum gate strictness for noisy rooms\n'
             '# overlay = true  # floating card (gtk on Linux); false = headless\n'
-            '# cleanup = false  # opt-in Unfiller filter before pasting\n'
-            '# cleanup_model = null  # ONNX dir; null = sibling ../unfiller checkout\n'
+            '# cleanup = true  # built-in Unfiller filter before pasting; false disables\n'
+            '# cleanup_model = null  # optional ONNX dir override; null = bundled model\n'
             '# cleanup_profile = "safe"  # safe | strict\n'
-            '# cleanup_tokenizer = "pruned"  # pruned = low memory; full = original tokenizer\n'
+            '# cleanup_tokenizer = "pruned"  # bundled model ships pruned; full needs custom model dir\n'
         )
     return c, d, s

@@ -7,7 +7,7 @@ platform — factories pick implementations from config + `platform.py` probes.
 hotkey → cli.start → session.spawn_worker + overlays.spawn
   → worker: audio_sources.record + transcribers.preload (parallel)
   → stop file → transcribers.transcribe → pipeline.complete
-    → cleanup (opt-in Unfiller ONNX) → history.append
+    → cleanup (built-in Unfiller ONNX) → history.append
     → paste_backends.paste → notifiers.notify
   → state.write(DISMISS|DONE|ERROR) → overlays.reap
 ```
@@ -19,7 +19,7 @@ hotkey → cli.start → session.spawn_worker + overlays.spawn
 | `session.py` | pidfiles, spawn/stop/wait/reap/cancel | parse args, print |
 | `state.py` | `rec.osd.json` schema, paths, `safe_unlink` | spawn processes |
 | `pipeline.py` | transcribe→cleanup→history→paste decisions | touch mic/model/Hyprland |
-| `cleanup.py` | opt-in Unfiller ONNX adapter (fail-open) | import onnxruntime at module import |
+| `cleanup.py` | bundled Unfiller ONNX adapter (fail-open) | import onnxruntime at module import |
 | `config.py` | XDG paths, defaults, validation, accessors | import heavy deps |
 | `platform.py` | stdlib OS/desktop/capability probes | import numpy/gi/cactus |
 | `transcribers/` | `Transcriber` protocol + `auto`/`whistle`/`groq` impls + factory | — |
@@ -55,5 +55,5 @@ hotkey → cli.start → session.spawn_worker + overlays.spawn
   must not kill a dictation.
 - Tests inject fakes (`engine=`, `cleanup=`, `remember=`, `paste=`); no real
   model, mic, or subprocess in the suite.
-- The cleanup backend is optional and lazy: `cleanup = false` means no
+- The cleanup backend is built in and lazy: `cleanup = false` means no
   onnxruntime import, no model load and no new process.

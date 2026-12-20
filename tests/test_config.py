@@ -101,13 +101,24 @@ class ConfigTest(unittest.TestCase):
         self.assertIn("allow_cloud must be true/false", err)
         self.assertFalse(cfg["allow_cloud"])
 
-    def test_cleanup_defaults_off(self):
+    def test_cleanup_defaults_on(self):
+        from whistle_dictate import config
         cfg, err = self._load()
         self.assertEqual(err, "")
-        self.assertFalse(cfg["cleanup"])
+        self.assertTrue(cfg["cleanup"])
+        self.assertTrue(config.cleanup_enabled({}))
+        self.assertFalse(config.cleanup_enabled({"cleanup": False}))
         self.assertIsNone(cfg["cleanup_model"])
         self.assertEqual(cfg["cleanup_profile"], "safe")
         self.assertEqual(cfg["cleanup_tokenizer"], "pruned")
+
+    def test_cleanup_false_roundtrip(self):
+        from whistle_dictate import config
+        self._write('cleanup = false\n')
+        cfg, err = self._load()
+        self.assertEqual(err, "")
+        self.assertFalse(cfg["cleanup"])
+        self.assertFalse(config.cleanup_enabled(cfg))
 
     def test_cleanup_roundtrip_and_accessors(self):
         from whistle_dictate import config

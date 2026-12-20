@@ -1,24 +1,20 @@
 [project]
 name = "whistle-dictate"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local voice dictation for Hyprland using Cactus Whistle (16.9 MB) — Hex-like, in Python"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "cactus-compute[mic]>=4.0",
   "numpy>=1.24",
+  "onnxruntime>=1.20",
   "sounddevice>=0.5",
   "soundfile>=0.12",
+  "tokenizers>=0.20",
 ]
 
 [project.scripts]
 whistle-dictate = "whistle_dictate.cli:main"
-
-[project.optional-dependencies]
-cleanup = [
-    "onnxruntime>=1.20",
-    "tokenizers>=0.20",
-]
 
 [build-system]
 requires = ["hatchling"]

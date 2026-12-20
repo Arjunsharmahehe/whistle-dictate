@@ -10,7 +10,7 @@ git clone <your-fork-url> whistle-dictate
 cd whistle-dictate
 uv sync
 uv run whistle-dictate status
-uv run python -m unittest discover -s tests -t .   # 52 tests, no mic/model/Hyprland needed
+uv run python -m unittest discover -s tests -t .   # 103 tests, no mic/Hyprland/network needed
 ```
 
 System tools for live testing on Hyprland: `wtype`, `wl-clipboard`, `hyprctl`

@@ -9,18 +9,19 @@
   <a href="https://github.com/Arjunsharmahehe/whistle-dictate"><img alt="GitHub stars" src="https://shieldcn.dev/github/stars/Arjunsharmahehe/whistle-dictate.svg?variant=secondary" /></a>
   <a href="https://github.com/Arjunsharmahehe/whistle-dictate/actions"><img alt="CI status" src="https://shieldcn.dev/github/ci/Arjunsharmahehe/whistle-dictate.svg?variant=secondary&branch=main" /></a>
   <a href="https://github.com/Arjunsharmahehe/whistle-dictate/commits/main"><img alt="last commit" src="https://shieldcn.dev/github/last-commit/Arjunsharmahehe/whistle-dictate.svg?variant=secondary" /></a>
+  <a href="https://github.com/Arjunsharmahehe/whistle-dictate/releases/latest"><img alt="latest release" src="https://shieldcn.dev/github/v/release/Arjunsharmahehe/whistle-dictate.svg?variant=secondary" /></a>
   <a href="https://www.python.org/downloads/"><img alt="python 3.11+" src="https://shieldcn.dev/badge/python-3.11+-3776AB.svg?variant=secondary&logo=python" /></a>
   <a href="https://hyprland.org"><img alt="platform Hyprland Wayland" src="https://shieldcn.dev/badge/platform-hyprland_wayland-2EA043.svg?variant=secondary&logo=linux" /></a>
   <a href="https://github.com/Arjunsharmahehe/whistle-dictate/blob/main/LICENSE"><img alt="license MIT" src="https://shieldcn.dev/github/license/Arjunsharmahehe/whistle-dictate.svg?variant=secondary" /></a>
 </p>
 
-<p align="center"><em>Press a hotkey, speak, press again. Your words appear at the cursor. Local by default, with opt-in Groq cloud accuracy.</em></p>
+<p align="center"><em>Press a hotkey, speak, press again. Your words appear at the cursor. Local by default, with built-in cleanup and opt-in Groq cloud accuracy.</em></p>
 
 <p align="center">
   <img src="docs/demo.gif" alt="Demo: hotkey starts the glass recording card, speaking, then transcribed text appears at the cursor" width="720" />
 </p>
 
-**whistle-dictate** is Hex-like voice dictation for Hyprland, in Python. By default it uses [Cactus Whistle](https://cactuscompute.com/blog/whistle), a 16.9 MB on-device model (en/de/fr/es/it/nl/pl), and nothing leaves the machine. Groq's hosted Whisper (`whisper-large-v3-turbo`) is opt-in: set `allow_cloud = true` plus a `GROQ_API_KEY`, and when online it uses the cloud for higher accuracy, falling back to local on any failure. Live glass recording card, global toggle hotkey, paste at cursor. Inspired by [anomalyco/hex](https://github.com/anomalyco/hex). Hex only loads GGUF Parakeet/Whisper models via `transcribe.cpp`, while Whistle is a `.cact` for the Cactus engine, so this project exists.
+**whistle-dictate** is Hex-like voice dictation for Hyprland, in Python. By default it uses [Cactus Whistle](https://cactuscompute.com/blog/whistle), a 16.9 MB on-device model (en/de/fr/es/it/nl/pl), plus a bundled Unfiller cleanup tagger that removes fillers, repetitions, false starts and self-repairs before pasting. Everything runs locally and nothing leaves the machine. Groq's hosted Whisper (`whisper-large-v3-turbo`) is opt-in: set `allow_cloud = true` plus a `GROQ_API_KEY`, and when online it uses the cloud for higher accuracy, falling back to local on any failure. Live glass recording card, global toggle hotkey, paste at cursor. Inspired by [anomalyco/hex](https://github.com/anomalyco/hex). Hex only loads GGUF Parakeet/Whisper models via `transcribe.cpp`, while Whistle is a `.cact` for the Cactus engine, so this project exists.
 
 ## Contents
 
@@ -59,7 +60,7 @@ git clone https://github.com/Arjunsharmahehe/whistle-dictate.git
 cd whistle-dictate
 uv sync
 uv run whistle-dictate mic-test      # speak, bars should move
-uv run whistle-dictate warm          # download whistle.cact once (~16.9 MB)
+uv run whistle-dictate warm          # download whistle.cact (~16.9 MB) + preload cleanup
 uv run whistle-dictate listen --duration 5   # end to end, no binds needed
 ```
 
@@ -120,10 +121,10 @@ While recording, a top center glass card shows a pulsing dot, a live timer, and 
 # overlay = true     # false = headless, saves ~65 MB
 # mic = null  # sounddevice index or name substring (see `devices`)
 # sensitivity = 1.0  # spectrum gate strictness, 0.3..3.0
-# cleanup = false  # opt-in Unfiller filter before pasting
-# cleanup_model = "/path/to/unfiller/models/minilm-prompt-v1/onnx"
+# cleanup = true   # built-in Unfiller filter; set false to disable
+# cleanup_model = null  # optional ONNX dir override; default is bundled
 # cleanup_profile = "safe"  # safe | strict
-# cleanup_tokenizer = "pruned"  # low memory; "full" keeps a little more quality
+# cleanup_tokenizer = "pruned"  # bundled low-memory tokenizer
 ```
 
 Get a key at https://console.groq.com/keys, then `export GROQ_API_KEY=gsk_...`
@@ -145,27 +146,33 @@ whistle-dictate warm            # "whistle ready + Groq whisper-large-v3-turbo r
 whistle-dictate transcribe clip.wav --json  # "engine": "groq" on cloud, "fallback": true on local
 ```
 
-### Opt-in Unfiller cleanup
+### Built-in Unfiller cleanup
 
-Set `cleanup = true` to run a local Unfiller tagger between the speech-to-text result and the paste. It removes fillers, repetitions, false starts and self-repairs by deleting spans only; it cannot rewrite, reorder or insert words. A cleanup failure falls back to the raw transcript, so dictation never fails because of it.
+Cleanup is **enabled by default**: a local Unfiller tagger runs between the
+speech-to-text result and the paste. It removes fillers, repetitions, false
+starts and self-repairs by deleting spans only; it cannot rewrite, reorder or
+insert words. A cleanup failure falls back to the raw transcript, so dictation
+never fails because of it.
+
+The Unfiller runtime and pruned ONNX int8 model are bundled in the package, so
+no separate Unfiller checkout or optional install is needed:
 
 ```bash
-# from the whistle-dictate checkout, with ../unfiller or cleanup_model set
-uv sync --extra cleanup
-uv run whistle-dictate warm   # preloads Whistle and the Unfiller ONNX model
+uv sync
+uv run whistle-dictate warm   # preloads Whistle and the bundled Unfiller model
 ```
 
-The adapter looks for `../unfiller/models/minilm-prompt-v1/onnx` by default. Override with `cleanup_model` or `UNFILLER_ONNX_DIR`. `cleanup_tokenizer = "pruned"` keeps the optional cleaner around 100 MB RSS and loads the 15.4 MB int8 encoder; `"full"` uses the original tokenizer for slightly better edge-case quality. `cleanup_profile = "strict"` keeps more ambiguous lead-ins.
+To disable cleanup in `~/.config/whistle-dictate/config.toml`:
 
 ```toml
-cleanup = true
-cleanup_model = "/home/you/Projects/unfiller/models/minilm-prompt-v1/onnx"
-cleanup_profile = "safe"
-cleanup_tokenizer = "pruned"
+cleanup = false
 ```
 
-Only `en`, `de`, `fr` and `hi` are supported; other languages pass through raw. The filter is text-only, so it never sends audio anywhere. `status --json` shows `cleanup.{enabled,model,profile,tokenizer}`.
-
+`cleanup_profile = "safe"` is the default; `"strict"` keeps more ambiguous
+lead-ins. Advanced users can override the bundled model with `cleanup_model`
+or `UNFILLER_ONNX_DIR`. The bundled model supports `en`, `de`, `fr` and `hi`;
+other languages pass through raw. The filter is text-only and never sends
+audio anywhere. `status --json` shows `cleanup.{enabled,model,profile,tokenizer,runtime}`.
 History lives in `~/.local/share/whistle-dictate/history.jsonl` (private, outside the repo). Ephemeral state in `$XDG_RUNTIME_DIR/whistle-dictate/`. Paste debug log at `~/.local/share/whistle-dictate/paste-debug.log`.
 
 ## Backends
@@ -179,7 +186,7 @@ Same flow on every OS, different backends. Only Hyprland/Linux is fully wired. A
 | Paste (`paste_backends/`) | `hyprland` (wtype, wl-copy+hyprctl) | `pbcopy`+osascript, `clip`+SendKeys |
 | Overlay (`overlays/`) | `gtk` on Linux, `noop` elsewhere | aqua/windows native card |
 | Notify (`notifiers/`) | `noctalia` on Hyprland, `noop` elsewhere | notification center, toast |
-| Cleanup (`cleanup/`) | opt-in Unfiller ONNX int8, fail-open | other deletion-only taggers |
+| Cleanup (`cleanup/`) | built-in Unfiller ONNX int8, fail-open; disable with `cleanup = false` | other deletion-only taggers |
 
 Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -191,9 +198,9 @@ Measured on this box, not marketing. No daemon, so idle is zero by construction.
 |---|---|---|
 | Idle | 0 MB | Every process exits after each run |
 | Recording | ~165 MB | Worker ~100 (mic plus preloaded model) plus card ~65 |
-| Cleanup on (opt-in) | ~+100 MB | ONNX int8 plus pruned tokenizer in the worker; 2–6 ms per short command |
+| Cleanup on (default) | ~+100 MB | bundled ONNX int8 plus pruned tokenizer in the worker; 2–6 ms per short command |
 | Transcribe peak | ~84 MB | Peak VmRSS transcribing a file |
-| Disk | ~130 MB | venv 113 plus model 17 |
+| Disk | ~130 MB | venv 113 plus bundled cleanup model 17 |
 
 Headless (`overlay = false`) drops the ~65 MB card. For reference, upstream: Whistle 16.9 MB, 11 ms TTFT, 1319 tok/s vs Whisper base 145 MB, 73 ms, 266 tok/s (10 s audio, M4 Pro).
 
@@ -207,13 +214,13 @@ Headless (`overlay = false`) drops the ~65 MB card. For reference, upstream: Whi
 | First run slow | Run `whistle-dictate warm` to download `whistle.cact` once |
 | `already recording` stuck | `whistle-dictate cancel`, then `status` shows `"recording": false` |
 | `status` shows engine `not installed` | `uv sync` |
-| `cleanup` enabled but text unchanged / warning | Run `whistle-dictate warm`, check `status --json` → `cleanup.model`, and install with `uv sync --extra cleanup`; unsupported languages pass through raw by design |
+| `cleanup` enabled but text unchanged / warning | Run `whistle-dictate warm`, check `status --json` → `cleanup.model` / `cleanup.runtime`; run `uv sync`; unsupported languages pass through raw; set `cleanup = false` to disable |
 | Cloud transcriptions silently local (`"fallback": true`) | Check `groq.allowed` in `status` (opt in with `allow_cloud = true`); `transcribe file.wav --json` shows `fallback_error` (timeout, HTTP error, no key); fix that, then `warm` again |
 
 ## Tests
 
 ```bash
-uv run python -m unittest discover -s tests -t .   # 98 tests, no mic/model/Hyprland/network needed
+uv run python -m unittest discover -s tests -t .   # 103 tests, no mic/Hyprland/network needed
 ```
 
 Stub engines and mocked subprocess throughout. Live smoke before pushing: `status`, file `transcribe`, `start` then `stop --print`, overlay reaps cleanly.
@@ -223,6 +230,7 @@ Stub engines and mocked subprocess throughout. Live smoke before pushing: `statu
 - [ ] Publish to PyPI / `uv tool install`
 - [x] CI (stdlib unittest matrix, 3.11 to 3.13)
 - [ ] CI hardening (ruff + mypy)
+- [x] Bundled Unfiller cleanup tagger, enabled by default and disableable with `cleanup = false`
 - [ ] Sway/river smoke reports
 - [ ] macOS / Windows paste + notifier backends
 - [x] Whisper transcriber behind the same protocol (Groq `whisper-large-v3-turbo` / `whisper-large-v3`, auto fallback to local)
@@ -245,4 +253,4 @@ printing the key.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Thanks to [Cactus Whistle](https://cactuscompute.com/blog/whistle) for the tiny model and [anomalyco/hex](https://github.com/anomalyco/hex) for the interaction design.
+MIT, see [LICENSE](LICENSE). Thanks to [Cactus Whistle](https://cactuscompute.com/blog/whistle) for the tiny model and [anomalyco/hex](https://github.com/anomalyco/hex) for the interaction design. Bundled Unfiller runtime and model are Apache-2.0; see `whistle_dictate/_unfiller/LICENSE`.

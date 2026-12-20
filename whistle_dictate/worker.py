@@ -103,8 +103,9 @@ def cmd__record(args) -> int:
     loader = threading.Thread(target=_load, daemon=True)
     loader.start()
 
-    # Unfiller is opt-in and loads in parallel with the transcriber, while the
-    # user is still speaking. A failure is reported but never blocks a paste.
+    # Unfiller cleanup is built in and loads in parallel with the transcriber,
+    # while the user is still speaking. Disabled with cleanup = false; a
+    # failure is reported but never blocks a paste.
     cleanup_loaded: dict = {}
 
     def _load_cleanup():
@@ -150,7 +151,7 @@ def cmd__record(args) -> int:
         pass
     loader.join(timeout=120)
     if cleanup_loader is not None:
-        # Cleanup is optional: never hold the transcript for a slow model.
+        # Cleanup is fail-open: never hold the transcript for a slow model.
         cleanup_loader.join(timeout=15)
         if cleanup_loader.is_alive():
             cleanup_loaded["err"] = RuntimeError("cleanup model load timed out")

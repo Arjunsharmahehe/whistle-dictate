@@ -23,7 +23,7 @@ cd whistle-dictate
 uv sync
 ```
 
-Requires Python 3.10+; `uv` handles it. The venv needs no GUI toolkit — the
+Requires Python 3.11+; `uv` handles it. The venv needs no GUI toolkit — the
 overlay runs on system python.
 
 ## 3. Sanity + mic
@@ -73,39 +73,25 @@ uv tool install -e .
 Test: focus any text field, press the hotkey, speak, press again — words appear
 at the cursor and the glass card fades. Errors/silence get a short card instead.
 
-## 6. Filler cleanup (optional)
+## 6. Filler cleanup (built in)
 
-This needs a local Unfiller checkout with an ONNX export. Clone/build it next to
-`whistle-dictate` (or point `cleanup_model` at the export):
-
-```bash
-cd ..
-ls unfiller/models/minilm-prompt-v1/onnx/runtime.json   # must exist
-cd whistle-dictate
-uv sync --extra cleanup
-```
-
-Add to `~/.config/whistle-dictate/config.toml`:
-
-```toml
-cleanup = true
-# cleanup_model = "/absolute/path/to/unfiller/models/minilm-prompt-v1/onnx"
-cleanup_profile = "safe"
-cleanup_tokenizer = "pruned"
-```
-
-Then:
+Cleanup is enabled by default and ships with the bundled Unfiller deletion-only
+ONNX int8 tagger. No separate checkout or extra install is needed:
 
 ```bash
 uv run whistle-dictate warm
 # expected: whistle ready ... plus
-# unfiller cleanup ready (safe, /.../minilm-prompt-v1/onnx)
+# unfiller cleanup ready (safe, /.../whistle_dictate/models/unfiller)
 ```
 
 Speak `um so I want you to add a login form, like, with email and password` and
 the pasted text should drop the fillers without rewriting the instruction. If
 the cleaner cannot load, the raw transcript is pasted and the warning explains
 why.
+
+To disable cleanup, set `cleanup = false` in
+`~/.config/whistle-dictate/config.toml`. `cleanup_profile = "strict"` keeps more
+ambiguous lead-ins; `cleanup_model` can point at a custom ONNX export.
 
 ## 7. Headless (optional)
 

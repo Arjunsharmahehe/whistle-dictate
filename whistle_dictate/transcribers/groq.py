@@ -42,7 +42,7 @@ def _user_agent() -> str:
         from importlib.metadata import version
         ver = version("whistle-dictate")
     except Exception:
-        ver = "0.1.0"
+        ver = "0.2.0"
     return f"whistle-dictate/{ver}"
 
 
